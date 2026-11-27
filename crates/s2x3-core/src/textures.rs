@@ -430,6 +430,17 @@ pub fn conflicts(
         .collect()
 }
 
+/// Does the engine's tool know the chunked `--batch` mode? Older checkouts
+/// print only the per-image options; the launcher then keeps the old call.
+fn supports_batch(tool: &Path) -> bool {
+    std::process::Command::new(python())
+        .arg(tool)
+        .arg("--help")
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).contains("--batch"))
+        .unwrap_or(false)
+}
+
 /// The python launcher for the current platform (checked, not spawned).
 fn python() -> &'static str {
     if cfg!(windows) {
@@ -499,19 +510,23 @@ pub fn run_upscale_streaming(
     }
     // `--all` is required: without it the tool upscales the (empty) name list
     // and "succeeds" instantly with no files.
-    let run = run_tool(
-        tool_cmd(&[
-            "--all",
-            "--dump",
-            dump.to_string_lossy().as_ref(),
-            "--out",
-            work_tex.to_string_lossy().as_ref(),
-            "--esrgan",
-            exe.to_string_lossy().as_ref(),
-        ]),
-        "upscale-textures",
-        on_line,
-    );
+    // `--batch` amortises the per-process model load over a chunk (the tool
+    // does one Real-ESRGAN run per model instead of two or three per texture).
+    // Probe it: an older engine tool must keep working.
+    let mut upscale = std::process::Command::new(python());
+    upscale.arg(&tool);
+    if supports_batch(&tool) {
+        upscale.arg("--batch");
+    }
+    upscale
+        .arg("--all")
+        .arg("--dump")
+        .arg(&dump)
+        .arg("--out")
+        .arg(&work_tex)
+        .arg("--esrgan")
+        .arg(&exe);
+    let run = run_tool(upscale, "upscale-textures", on_line);
     if let Err(e) = run {
         let _ = std::fs::remove_dir_all(&work);
         return Err(e);
