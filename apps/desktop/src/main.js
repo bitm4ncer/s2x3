@@ -469,7 +469,7 @@ function render(next) {
   if (texturesTab) {
     // Keep the pane when the 5s state refresh runs: rebuilding it would lose
     // the scroll position and flicker while a texture job is streaming.
-    if (!fields.querySelector(".tex-pane")) {
+    if (!fields.querySelector(".tex-textures-pane")) {
       fields.innerHTML = "";
       renderTextures(fields);
     }
@@ -689,10 +689,11 @@ async function renderTricky(el) {
 
 async function renderTextures(el) {
   const token = ++texRenderToken;
-  if (!el.querySelector(".tex-pane")) {
-    el.innerHTML = '<div class="tex-pane"><p class="muted">Loading textures…</p></div>';
+  if (!el.querySelector(".tex-textures-pane")) {
+    el.innerHTML =
+      '<div class="tex-pane tex-textures-pane"><p class="muted">Loading textures…</p></div>';
   }
-  const pane = el.querySelector(".tex-pane");
+  const pane = el.querySelector(".tex-textures-pane");
   let status, packs;
   try {
     [status, packs] = await Promise.all([call("textures_status"), call("textures_list")]);
@@ -965,7 +966,9 @@ function texJobEvent(kind, payload) {
     texJob = { kind, state, message, count: payload?.count ?? null };
   }
   if (activeTab !== "textures") return;
-  const live = texJob.kind === "read" || document.querySelector(".tex-pane [data-job-line]");
+  const live =
+    texJob.kind === "read" ||
+    document.querySelector(".tex-textures-pane [data-job-line]");
   if (state === "progress" && live) {
     updateTexLive();
   } else {
@@ -974,7 +977,7 @@ function texJobEvent(kind, payload) {
 }
 
 function updateTexLive() {
-  const pane = document.querySelector(".tex-pane");
+  const pane = document.querySelector(".tex-textures-pane");
   if (!pane) return;
   pane.querySelectorAll("[data-job-line]").forEach((el) => (el.textContent = texJob.message));
   const copy = pane.querySelector("[data-dump-copy]");
