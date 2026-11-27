@@ -148,6 +148,39 @@ pub struct Config {
     /// offline extraction has run for the current ISO.
     #[serde(default)]
     pub textures: TexturesSettings,
+    /// The SSX Tricky plugin: its disc image and whether its courses are on.
+    #[serde(default)]
+    pub tricky: TrickySettings,
+}
+
+/// The Tricky plugin as the launcher keeps it (spec: Tricky tab).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TrickySettings {
+    /// Load the plugin's courses at launch. Absent = on: an installed plugin
+    /// with a usable disc should just work.
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    /// The user's SSX Tricky (USA) image, `SLUS-20326`. Empty = look for one
+    /// next to the SSX 3 image.
+    #[serde(default)]
+    pub iso: PathBuf,
+    /// Boot serial read when the image was picked (`SLUS_203.26`).
+    #[serde(default)]
+    pub serial: String,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+impl Default for TrickySettings {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            iso: PathBuf::new(),
+            serial: String::new(),
+        }
+    }
 }
 
 /// Texture pack state kept in the config (spec: textures design).
@@ -353,8 +386,33 @@ impl Config {
                 .unwrap_or_else(|| PathBuf::from("."));
             c.paths.textures = base.join("textures");
         }
+        if c.tricky.iso.as_os_str().is_empty() {
+            if let Some(dir) = c.paths.iso.parent() {
+                c.tricky.iso = find_tricky_iso(dir).unwrap_or_default();
+            }
+        }
         c
     }
+}
+
+/// A Tricky image next to the SSX 3 one: the plugin needs the USA disc, and
+/// the name is the only cheap hint before the boot serial is read.
+fn find_tricky_iso(dir: &Path) -> Option<PathBuf> {
+    let entries = std::fs::read_dir(dir).ok()?;
+    let mut candidates: Vec<PathBuf> = entries
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.is_file()
+                && p.extension()
+                    .is_some_and(|x| x.eq_ignore_ascii_case("iso") || x.eq_ignore_ascii_case("bin"))
+                && p.file_name()
+                    .map(|n| n.to_string_lossy().to_lowercase().contains("tricky"))
+                    .unwrap_or(false)
+        })
+        .collect();
+    candidates.sort();
+    candidates.into_iter().next()
 }
 
 impl Paths {

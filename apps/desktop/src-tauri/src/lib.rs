@@ -65,7 +65,7 @@ struct StateDto {
     log_path: String,
 }
 
-fn load() -> anyhow::Result<(Config, Box<dyn EngineAdapter>)> {
+pub(crate) fn load() -> anyhow::Result<(Config, Box<dyn EngineAdapter>)> {
     let mut config = Config::load()?.resolved();
     // One-time migration from the pre-pack texreplace mechanism; saves when
     // it changed something.
@@ -652,6 +652,7 @@ fn read_tail(path: &Path, lines: usize) -> anyhow::Result<String> {
 mod cards;
 mod texreplace;
 mod textures;
+mod tricky;
 pub use cards::{
     card_activate, card_activate_default, card_delete, card_duplicate, card_export, card_hash,
     card_hash_copy, card_import, card_import_file, card_new, card_rename, save_profiles,
@@ -660,6 +661,10 @@ pub use textures::{
     textures_dump_stale, textures_extract, textures_import, textures_list, textures_open_folder,
     textures_pick_import, textures_pick_import_folder, textures_remove, textures_status,
     textures_toggle, textures_upscale,
+};
+pub use tricky::{
+    tricky_build, tricky_choose_iso, tricky_install, tricky_prepare, tricky_set_enabled,
+    tricky_set_iso, tricky_state,
 };
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -713,7 +718,14 @@ pub fn run() {
             textures_toggle,
             textures_extract,
             textures_upscale,
-            textures_open_folder
+            textures_open_folder,
+            tricky_state,
+            tricky_install,
+            tricky_prepare,
+            tricky_build,
+            tricky_set_enabled,
+            tricky_set_iso,
+            tricky_choose_iso
         ])
         .run(tauri::generate_context!())
         .expect("error while running S2X3");

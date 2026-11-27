@@ -222,6 +222,30 @@ impl Ps2Rust {
         root.join("dist").join(exe)
     }
 
+    /// The binary a launch uses: the plugin front end when course plugins are
+    /// on and its build exists, else the stock engine.
+    pub fn launch_binary(&self) -> PathBuf {
+        if self.config.tricky.enabled {
+            let exe = format!("ssx3-custom{}", std::env::consts::EXE_SUFFIX);
+            let custom = self.config.engine.root.join("target/game").join(&exe);
+            if custom.exists() {
+                return custom;
+            }
+        }
+        self.binary()
+    }
+
+    /// `plugins/<id>/plugin.toml` under the engine checkout.
+    pub fn plugins_installed(&self) -> bool {
+        let dir = self.config.engine.root.join("plugins");
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return false;
+        };
+        entries
+            .flatten()
+            .any(|e| e.path().join("plugin.toml").is_file())
+    }
+
     pub fn settings_path(&self) -> PathBuf {
         self.config.paths.saves.join("ssx3-settings.cfg")
     }
@@ -244,7 +268,7 @@ impl EngineAdapter for Ps2Rust {
         Capabilities {
             platforms: vec!["linux".into(), "windows".into(), "macos".into()],
             needs_disc: true,
-            plugins: true,
+            plugins: self.plugins_installed(),
             netplay: false,
             splitscreen: false,
             max_tick_hz: 240,
@@ -459,7 +483,7 @@ impl EngineAdapter for Ps2Rust {
     }
 
     fn launch(&self, config: &LaunchConfig) -> Result<Child> {
-        let binary = self.binary();
+        let binary = self.launch_binary();
         if !binary.exists() {
             anyhow::bail!(
                 "engine binary missing: {} (build it first)",
@@ -488,6 +512,17 @@ impl EngineAdapter for Ps2Rust {
             .env("SSX3_ISO", &self.config.paths.iso)
             .env("SSX3_MEMCARD", self.memcard_path())
             .env("SSX3_SETTINGS", self.settings_path());
+        // The Tricky disc is wherever the player keeps it; the engine looks
+        // for plugin discs there. Turning the courses off turns the plugin off.
+        if self.config.tricky.enabled {
+            if let Some(dir) = self.config.tricky.iso.parent() {
+                if !dir.as_os_str().is_empty() {
+                    cmd.env("SSX3_DISC_DIR", dir);
+                }
+            }
+        } else {
+            cmd.env("SSX3_PLUGINS", "0");
+        }
         // Always explicit: the engine's default `textures/replace` folder
         // must never apply behind the launcher's back (toggle off = original
         // look).

@@ -140,6 +140,25 @@ const mockCards = [
   },
 ];
 
+const mockTricky = {
+  engine_ready: true,
+  tricky: {
+    installed: true,
+    plugin_dir: "/games/ssx3-decomp/plugins/tricky",
+    engine_root: "/games/ssx3-decomp",
+    iso: "/run/media/disc/SSX Tricky (USA).iso",
+    serial: "SLUS_203.26",
+    iso_ok: true,
+    enabled: true,
+    prepared: true,
+    custom_built: true,
+    peak: "Peak Tricky",
+    events: 19,
+    busy: false,
+    log: "",
+  },
+};
+
 function mockInvoke(cmd, args) {  if (cmd === "state") {
     if (location.search.includes("setup")) {
       return Promise.resolve({
@@ -154,6 +173,15 @@ function mockInvoke(cmd, args) {  if (cmd === "state") {
     mockState.iso = "/run/media/disc/SSX 3 (USA).iso";
     mockState.disc = { state: "ready", detail: "SLUS_207.72, 2.8 GB" };
     return Promise.resolve(structuredClone(mockState));
+  }
+  if (cmd.startsWith("tricky_")) {
+    if (cmd === "tricky_set_enabled") mockTricky.tricky.enabled = !!args?.enabled;
+    if (cmd === "tricky_set_iso") {
+      mockTricky.tricky.iso = args?.iso || mockTricky.tricky.iso;
+      mockTricky.tricky.iso_ok = true;
+      mockTricky.tricky.serial = "SLUS_203.26";
+    }
+    return Promise.resolve(structuredClone(mockTricky));
   }
   if (cmd === "bootstrap_engine" || cmd === "update_engine" || cmd === "install")
     return Promise.resolve(777);
@@ -314,6 +342,7 @@ const TABS = [
   },
   { id: "controls", label: "controls", keys: ["SSX3_STICK_TRICKS", "SSX3_PAD2"] },
   { id: "textures", label: "textures", keys: [] },
+  { id: "tricky", label: "tricky", keys: [] },
   {
     id: "advanced",
     label: "advanced",
@@ -435,6 +464,7 @@ function render(next) {
   const keys = new Set(TABS.find((t) => t.id === activeTab)?.keys ?? []);
   const fields = $("fields");
   const texturesTab = activeTab === "textures";
+  const trickyTab = activeTab === "tricky";
   fields.classList.toggle("textures-pane", texturesTab);
   if (texturesTab) {
     // Keep the pane when the 5s state refresh runs: rebuilding it would lose
@@ -442,6 +472,12 @@ function render(next) {
     if (!fields.querySelector(".tex-pane")) {
       fields.innerHTML = "";
       renderTextures(fields);
+    }
+  } else if (trickyTab) {
+    // Same for the Tricky pane: a job is streaming its log into it.
+    if (!fields.querySelector(".tricky-pane")) {
+      fields.innerHTML = "";
+      renderTricky(fields);
     }
   } else {
     if (activeTab === "controls") fields.before(promptSet());
@@ -530,6 +566,126 @@ function texDate(sec) {
 // stays visible when the user comes back.
 let texJob = { kind: "", state: "", message: "", count: null };
 let texRenderToken = 0;
+
+let trickyPoll = null;
+let trickyAutoInstall = false;
+
+function trickyFileName(path) {
+  return String(path || "").split(/[\\/]/).pop() || "";
+}
+
+async function setTrickyIso(path) {
+  try {
+    await call("tricky_set_iso", { iso: path });
+    toast("Tricky disc set");
+    if (activeTab === "tricky") renderTricky($("fields"));
+  } catch (e) {
+    /* call() already showed the message */
+  }
+}
+
+async function renderTricky(el) {
+  clearTimeout(trickyPoll);
+  el.innerHTML = "";
+  const pane = document.createElement("div");
+  pane.className = "tex-pane tricky-pane";
+  el.append(pane);
+  let data;
+  try {
+    data = await call("tricky_state");
+  } catch (e) {
+    pane.innerHTML = `<p class="tex-empty">${escapeHtml(String(e))}</p>`;
+    return;
+  }
+  const t = data.tricky;
+  // The tab is the plugin's installer: a missing plugin is fetched once,
+  // without a detour through a browser. Game data never comes from here.
+  if (!t.installed && !t.busy && !trickyAutoInstall) {
+    trickyAutoInstall = true;
+    pane.innerHTML = `<p class="tricky-busy">Downloading the plugin (code only)…</p>`;
+    try {
+      await call("tricky_install");
+      toast("Tricky plugin installed");
+    } catch (e) {
+      /* call() already showed the message */
+    }
+    renderTricky(el);
+    return;
+  }
+  const step = (ok, label, detail, action = "") => `
+    <li class="${ok ? "ok" : "todo"}">
+      <span class="tricky-dot"></span>
+      <div><b>${escapeHtml(label)}</b><small>${escapeHtml(detail)}</small></div>
+      ${action}
+    </li>`;
+  const card = document.createElement("div");
+  card.className = "tricky-card" + (t.enabled ? " on" : "");
+  card.innerHTML = `
+    <div class="tricky-head">
+      <div class="tricky-title">
+        <b>Peak Tricky</b>
+        <small>${t.installed ? `${t.events} events · SSX 3 physics` : "SSX Tricky courses, as a plugin"}</small>
+      </div>
+      <button class="pill-switch" role="switch" aria-checked="${t.enabled}" ${t.installed && !t.busy ? "" : "disabled"} title="${t.enabled ? "Courses on" : "Courses off"}"><span class="knob"></span></button>
+    </div>
+    <div class="tricky-drop ${t.iso_ok ? "has-disc" : ""}" role="button" tabindex="0">
+      <span class="tricky-badge">ISO</span>
+      <b>${t.iso_ok ? escapeHtml(trickyFileName(t.iso)) : "Drop the SSX Tricky disc image"}</b>
+      <small>${t.iso_ok ? `${escapeHtml(t.serial || "SLUS-20326")} · click to replace` : "SLUS-20326 (USA) · .iso or .bin"}</small>
+    </div>
+    <ul class="tricky-steps">
+      ${step(t.installed, "Plugin", t.installed ? t.plugin_dir : "not installed", t.installed ? "" : `<button class="ghost small" data-act="install">Install</button>`)}
+      ${step(t.iso_ok, "Disc", t.iso_ok ? t.serial || "SLUS-20326" : "no Tricky image chosen")}
+      ${step(t.prepared, "Courses", t.prepared ? "prepared from your disc" : "not prepared yet", t.installed && t.iso_ok && !t.prepared && !t.busy ? `<button class="ghost small" data-act="prepare">Prepare</button>` : "")}
+      ${step(t.custom_built, "Front end", t.custom_built ? "ssx3-custom built" : "plugin code not built", t.installed && t.prepared && !t.custom_built && !t.busy ? `<button class="ghost small" data-act="build">Build</button>` : "")}
+    </ul>
+    ${t.busy ? `<p class="tricky-busy">Working — the last log line appears below.</p>` : ""}
+    <pre class="tricky-log">${escapeHtml(t.log || "no job yet")}</pre>
+    <p class="tricky-note">Courses come from your own disc. Only the plugin's code is downloaded, never game data.</p>
+  `;
+  pane.append(card);
+
+  const refresh = () => renderTricky(el);
+  card.querySelector(".pill-switch").addEventListener("click", async () => {
+    await call("tricky_set_enabled", { enabled: !t.enabled }).catch(() => {});
+    refresh();
+  });
+  const drop = card.querySelector(".tricky-drop");
+  const pick = async () => {
+    try {
+      await call("tricky_choose_iso");
+      toast("Tricky disc set");
+    } catch (e) {
+      /* cancelled or already reported */
+    }
+    refresh();
+  };
+  drop.addEventListener("click", pick);
+  drop.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      pick();
+    }
+  });
+  card.querySelectorAll("[data-act]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const act = button.dataset.act;
+      button.disabled = true;
+      button.textContent = "Working…";
+      try {
+        await call(`tricky_${act}`);
+      } catch (e) {
+        /* call() already showed the message */
+      }
+      refresh();
+    });
+  });
+  if (t.busy) {
+    trickyPoll = setTimeout(() => {
+      if (activeTab === "tricky") refresh();
+    }, 1500);
+  }
+}
 
 async function renderTextures(el) {
   const token = ++texRenderToken;
@@ -1074,7 +1230,10 @@ function bind() {
   });
 
   const drop = $("drop");
-  const over = (on) => drop.classList.toggle("over", on);
+  const over = (on) => {
+    drop.classList.toggle("over", on);
+    document.querySelector(".tricky-drop")?.classList.toggle("over", on);
+  };
   ["dragenter", "dragover"].forEach((name) =>
     document.addEventListener(name, (e) => {
       e.preventDefault();
@@ -1089,7 +1248,10 @@ function bind() {
     const file = e.dataTransfer?.files?.[0];
     if (file) {
       const path = file.path || file.name;
-      if (path) setIso(path);
+      if (path) {
+        if (activeTab === "tricky") setTrickyIso(path);
+        else setIso(path);
+      }
     }
   });
 
@@ -1100,7 +1262,10 @@ function bind() {
     ev.listen("tauri://drag-drop", (e) => {
       over(false);
       const path = e.payload?.paths?.[0];
-      if (path) setIso(path);
+      if (path) {
+        if (activeTab === "tricky") setTrickyIso(path);
+        else setIso(path);
+      }
     });
   }
 

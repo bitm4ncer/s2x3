@@ -2001,3 +2001,173 @@ details[open] > summary::before {
     transition: none;
   }
 }
+
+/* Tricky tab: plugin, disc, courses, front end ------------------------- */
+
+.tricky-pane {
+  gap: 12px;
+}
+
+.tricky-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 14px 12px;
+  border-radius: 16px;
+  background: var(--panel);
+  backdrop-filter: blur(14px) saturate(1.15);
+  -webkit-backdrop-filter: blur(14px) saturate(1.15);
+  box-shadow: 0 10px 24px rgba(3, 22, 43, 0.1);
+}
+
+.tricky-card.on {
+  box-shadow:
+    0 10px 24px rgba(3, 22, 43, 0.1),
+    inset 0 0 0 1px rgba(238, 106, 17, 0.32);
+}
+
+.tricky-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.tricky-title b {
+  display: block;
+  font-family: var(--display);
+  font-style: italic;
+  font-weight: 400;
+  font-size: 18px;
+  letter-spacing: 0.02em;
+  color: var(--midnight);
+}
+
+.tricky-title small {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.tricky-drop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 112px;
+  padding: 16px;
+  text-align: center;
+  border-radius: 14px;
+  border: 1.5px dashed rgba(11, 44, 75, 0.28);
+  background: rgba(255, 255, 255, 0.5);
+  cursor: pointer;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+
+.tricky-drop.over,
+.tricky-drop:hover {
+  border-color: var(--orange);
+  background: rgba(255, 245, 235, 0.75);
+}
+
+.tricky-drop.has-disc {
+  border-style: solid;
+  border-color: rgba(118, 192, 67, 0.55);
+  background: rgba(255, 255, 255, 0.66);
+}
+
+.tricky-drop b {
+  font-size: 12.5px;
+  color: var(--midnight);
+  word-break: break-all;
+}
+
+.tricky-drop small {
+  font-size: 10px;
+  color: var(--muted);
+}
+
+.tricky-badge {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--orangerib);
+  color: #fff;
+  font-family: var(--display);
+  font-style: italic;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+}
+
+.tricky-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.tricky-steps li {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.45);
+}
+
+.tricky-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: rgba(120, 135, 155, 0.6);
+}
+
+.tricky-steps li.ok .tricky-dot {
+  background: var(--green);
+}
+
+.tricky-steps li b {
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--midnight);
+}
+
+.tricky-steps li small {
+  display: block;
+  font-size: 9.5px;
+  color: var(--muted);
+  word-break: break-all;
+}
+
+.tricky-busy {
+  margin: 0;
+  font-size: 10.5px;
+  color: var(--orange-dark);
+}
+
+.tricky-log {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: rgba(11, 44, 75, 0.06);
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 9.5px;
+  color: var(--steel);
+  white-space: pre-wrap;
+  max-height: 84px;
+  overflow: auto;
+}
+
+.tricky-note {
+  margin: 0;
+  font-size: 9px;
+  color: var(--muted);
+}
