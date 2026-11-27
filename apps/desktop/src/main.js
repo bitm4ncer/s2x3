@@ -6,11 +6,6 @@ const forcedSetup = () =>
   location.search.includes("setup") || localStorage.getItem("setupPreview") === "1";
 let state = null;
 let saveTimer = null;
-// The background jobs' persistent status (the card in the textures tab —
-// toasts fade, this stays until the job is done or retried). Declared up
-// here: the boot render reads it.
-const jobStatus = { kind: "", state: "", message: "" };
-
 function toast(text, bad = false) {
   const el = $("toast");
   el.textContent = text;
@@ -107,6 +102,19 @@ const mockPacks = [
   },
 ];
 
+const mockTexStatus = {
+  dump_path: "/home/player/Games/SSX3-ps2/textures/dump",
+  dump_count: 22148,
+  read_at: 1793640456,
+  needs_read: false,
+  up_to_date: true,
+  reason: "Textures ready",
+  iso_present: true,
+  iso_name: "SSX 3 (USA).iso",
+  hd_count: 0,
+  hd_enabled: false,
+};
+
 const mockCards = [
   {
     name: "career",
@@ -177,7 +185,8 @@ function mockInvoke(cmd, args) {  if (cmd === "state") {
     return Promise.resolve(structuredClone(mockPacks));
   if (cmd === "textures_extract" || cmd === "textures_upscale")
     return Promise.resolve("started");
-  if (cmd === "textures_dump_stale") return Promise.resolve(true);
+  if (cmd === "textures_status") return Promise.resolve(structuredClone(mockTexStatus));
+  if (cmd === "textures_dump_stale") return Promise.resolve(mockTexStatus.needs_read);
   if (cmd === "textures_open_folder") return Promise.resolve(null);
   if (cmd === "card_new" || cmd === "card_import_file" || cmd === "card_import")
     return Promise.resolve(structuredClone(mockCards));
@@ -218,7 +227,7 @@ async function call(cmd, args) {
   try {
     return await (invoke ? invoke(cmd, args) : mockInvoke(cmd, args));
   } catch (e) {
-    toast(String(e), true);
+    if (!/cancelled/i.test(String(e))) toast(String(e), true);
     throw e;
   }
 }
@@ -425,12 +434,18 @@ function render(next) {
   const known = new Set(TABS.flatMap((t) => t.keys));
   const keys = new Set(TABS.find((t) => t.id === activeTab)?.keys ?? []);
   const fields = $("fields");
-  if (activeTab === "controls") fields.before(promptSet());
-  fields.innerHTML = "";
-  if (activeTab === "textures") {
-    renderPacks(fields);
-    window.packsEl = fields;
+  const texturesTab = activeTab === "textures";
+  fields.classList.toggle("textures-pane", texturesTab);
+  if (texturesTab) {
+    // Keep the pane when the 5s state refresh runs: rebuilding it would lose
+    // the scroll position and flicker while a texture job is streaming.
+    if (!fields.querySelector(".tex-pane")) {
+      fields.innerHTML = "";
+      renderTextures(fields);
+    }
   } else {
+    if (activeTab === "controls") fields.before(promptSet());
+    fields.innerHTML = "";
     state.schema
       .filter((f) => keys.has(f.key) || !known.has(f.key))
       .forEach((f) => fields.append(field(f)));
@@ -479,231 +494,344 @@ function render(next) {
   $("play").setAttribute("title", ready ? "Play" : playReason);
 }
 
-async function renderPacks(el) {
-  // The persistent job status: running (with the tool's latest line) or an
-  // error with a retry button. Toasts fade; this card stays.
-  if (jobStatus.state === "running" || jobStatus.state === "progress" || jobStatus.state === "error") {
-    const card = document.createElement("div");
-    card.className = "job-status" + (jobStatus.state === "error" ? " bad" : "");
-    const title = document.createElement("b");
-    title.textContent =
-      jobStatus.state === "error"
-        ? `${jobStatus.kind} failed`
-        : `${jobStatus.kind}…`;
-    card.append(title);
-    const p = document.createElement("p");
-    p.textContent = jobStatus.message || "working…";
-    card.append(p);
-    if (jobStatus.state === "error") {
-      const retry = document.createElement("button");
-      retry.className = "ghost small";
-      retry.textContent = "Retry";
-      retry.addEventListener("click", () => {
-        jobStatus.state = "running";
-        jobStatus.message = "working…";
-        call(jobStatus.kind === "HD upscale" ? "textures_upscale" : "textures_extract", {})
-          .catch((e) => toast(String(e), true));
-        renderPacks(el);
-      });
-      card.append(retry);
-      const dismiss = document.createElement("button");
-      dismiss.className = "ghost small";
-      dismiss.textContent = "Dismiss";
-      dismiss.addEventListener("click", () => {
-        jobStatus.state = "";
-        renderPacks(el);
-      });
-      card.append(dismiss);
-    }
-    el.prepend(card);
+/* ---- Texture packs -------------------------------------------------- */
+
+// One coherent icon set for the texture pane: 24px grid, 1.8 stroke.
+const TEX_ICONS = {
+  disc: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.4"/>',
+  refresh: '<path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/>',
+  folder:
+    '<path d="M3.5 6.5A1.5 1.5 0 0 1 5 5h4l2 2.5h8A1.5 1.5 0 0 1 20.5 9v8.5A1.5 1.5 0 0 1 19 19H5a1.5 1.5 0 0 1-1.5-1.5z"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  chevron: '<path d="M6 9l6 6 6-6"/>',
+  trash:
+    '<path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l1 12.5A1.5 1.5 0 0 0 9 21h6a1.5 1.5 0 0 0 1.5-1.5l1-12.5"/><path d="M10 11v6M14 11v6"/>',
+  sparkles:
+    '<path d="M11 3l1.7 4.6L17 9.3l-4.3 1.7L11 15.6l-1.7-4.6L5 9.3l4.3-1.7z"/><path d="M18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z"/>',
+  alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16h.01"/>',
+};
+
+function texIcon(name, size = 17) {
+  return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${TEX_ICONS[name] ?? ""}</svg>`;
+}
+
+function texNum(n) {
+  return Number(n ?? 0).toLocaleString("en-US");
+}
+
+function texDate(sec) {
+  if (!sec) return "";
+  const d = new Date(sec * 1000);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" });
+}
+
+// The running texture job. Kept across tab switches so a background read
+// stays visible when the user comes back.
+let texJob = { kind: "", state: "", message: "", count: null };
+let texRenderToken = 0;
+
+async function renderTextures(el) {
+  const token = ++texRenderToken;
+  if (!el.querySelector(".tex-pane")) {
+    el.innerHTML = '<div class="tex-pane"><p class="muted">Loading textures…</p></div>';
   }
-  el.innerHTML = '<p class="muted">loading…</p>';
-  let packs;
+  const pane = el.querySelector(".tex-pane");
+  let status, packs;
   try {
-    packs = await call("textures_list");
+    [status, packs] = await Promise.all([call("textures_status"), call("textures_list")]);
   } catch (e) {
-    el.innerHTML = `<p class="muted">${escapeHtml(String(e))}</p>`;
+    if (token === texRenderToken) {
+      pane.innerHTML = `<p class="tex-error">${escapeHtml(String(e))}</p>`;
+    }
     return;
   }
+  if (token !== texRenderToken) return;
+  pane.innerHTML = "";
+  pane.append(texSource(status), texUpscale(status), texPacks(packs));
+}
+
+function refreshTextures() {
+  if (activeTab !== "textures") return;
+  const el = $("fields");
+  if (!el) return;
   el.innerHTML = "";
+  renderTextures(el);
+}
 
-  const actions = document.createElement("div");
-  actions.className = "pack-actions";
-  // The plain text button (HD upscale stays one).
-  const mk = (label, cmd, args) => {
-    const b = document.createElement("button");
-    b.className = "ghost small";
-    b.textContent = label;
-    b.addEventListener("click", async () => {
-      try {
-        const res = await call(cmd, args ?? {});
-        if (cmd === "textures_extract") {
-          toast("Textures: reading the disc in the background");
-        } else if (cmd === "textures_upscale") {
-          toast("HD upscale started - this takes minutes");
-        } else if (Array.isArray(res)) {
-          renderPacks(el);
-        }
-      } catch (e) {
-        toast(String(e), true);
+function texSource(status) {
+  const sec = document.createElement("section");
+  sec.className = "tex-source";
+  const busy = texJob.state === "running" || texJob.state === "progress";
+  const reading = texJob.kind === "read" && busy;
+  const failed = texJob.kind === "read" && texJob.state === "error";
+  const ready = !status.needs_read && status.dump_count > 0;
+  const pill = reading
+    ? '<span class="tex-pill busy">Reading</span>'
+    : ready
+      ? '<span class="tex-pill ok">Up to date</span>'
+      : `<span class="tex-pill warn">${status.iso_present ? "Re-read" : "No disc"}</span>`;
+  const copy = reading
+    ? texJob.count != null
+      ? `${texNum(texJob.count)} textures read …`
+      : texJob.message || "Reading textures from the disc …"
+    : status.dump_count
+      ? `${texNum(status.dump_count)} textures${status.read_at ? ` · read ${texDate(status.read_at)}` : ""}`
+      : status.iso_present
+        ? "Nothing read yet"
+        : "Pick a disc image first";
+  sec.innerHTML = `
+    <span class="tex-disc">${texIcon("disc", 21)}</span>
+    <div class="tex-copy">
+      <div class="tex-title"><b>Disc textures</b>${pill}</div>
+      <small data-dump-copy>${escapeHtml(copy)}</small>
+      ${
+        !reading && status.needs_read && status.dump_count > 0
+          ? `<small class="tex-reason">${escapeHtml(status.reason)}</small>`
+          : ""
       }
-    });
-    return b;
-  };
-  // Landing-page icon style: an orange rounded-square badge with a white
-  // glyph, like the site's feature cards.
-  const badge = (paths, tip) => {
-    const b = document.createElement("button");
-    b.className = "icon-btn";
-    b.title = tip;
-    b.setAttribute("aria-label", tip);
-    b.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg>`;
-    return b;
-  };
-  const pop = document.createElement("div");
-  pop.className = "ctx-menu";
-  pop.hidden = true;
-  const menu_item = (label, cmd, args) => {
-    const it = document.createElement("button");
-    it.textContent = label;
-    it.addEventListener("click", async () => {
-      pop.hidden = true;
-      try {
-        const res = await call(cmd, args ?? {});
-        if (Array.isArray(res)) renderPacks(el);
-      } catch (e) {
-        toast(String(e), true);
+      ${failed ? `<small class="tex-error">${escapeHtml(texJob.message)}</small>` : ""}
+    </div>
+    <div class="tex-actions">
+      <button class="tex-btn primary" data-reread ${busy || !status.iso_present ? "disabled" : ""}>
+        ${texIcon("refresh")}<span>${reading ? "Reading…" : "Re-read disc"}</span>
+      </button>
+      <button class="tex-tool" data-open-dump title="Open texture folder" aria-label="Open texture folder">${texIcon("folder")}</button>
+    </div>`;
+  sec.querySelector("[data-reread]").addEventListener("click", startRead);
+  sec.querySelector("[data-open-dump]").addEventListener("click", () =>
+    call("textures_open_folder", { id: "" }).catch(() => {}),
+  );
+  return sec;
+}
+
+function texUpscale(status) {
+  const sec = document.createElement("section");
+  sec.className = "tex-hd";
+  const busy = texJob.state === "running" || texJob.state === "progress";
+  const running = texJob.kind === "upscale" && busy;
+  const failed = texJob.kind === "upscale" && texJob.state === "error";
+  const has = status.hd_count > 0;
+  const can = status.dump_count > 0;
+  const m = /^\[(\d+)\s*\/\s*(\d+)\]/.exec(texJob.message || "");
+  const pct = m ? Math.min(100, (Number(m[1]) / Math.max(1, Number(m[2]))) * 100) : 0;
+  sec.innerHTML = `
+    <span class="tex-spark">${texIcon("sparkles", 21)}</span>
+    <div class="tex-copy">
+      <div class="tex-title"><b>HD upscale</b>
+        ${has ? `<span class="tex-pill ok">${texNum(status.hd_count)} textures</span>` : '<span class="tex-pill">Not created</span>'}
+      </div>
+      <small>4× AI upscale of ${status.dump_count ? `all ${texNum(status.dump_count)} disc textures` : "the disc textures"}. Runs locally; no files leave this PC.</small>
+      ${
+        running
+          ? `<div class="tex-progress${m ? "" : " indeterminate"}"><span${m ? ` style="width:${pct}%"` : ""}></span></div>
+             <small class="tex-live" data-job-line>${escapeHtml(texJob.message || "Starting…")}</small>`
+          : ""
       }
-    });
-    return it;
-  };
-  pop.append(
-    menu_item("File…", "textures_pick_import"),
-    menu_item("Folder…", "textures_pick_import_folder"),
-  );
-  // One shared probe per render pass (the marker file, not the ISO hash —
-  // hashing the disc here would spin the render loop).
-  let stale = localStorage.getItem("dumpStale") === "1";
-  const re_read = badge(
-    '<path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6" />',
-    "Re-read textures",
-  );
-  re_read.classList.toggle("attention", stale);
-  re_read.addEventListener("click", async () => {
-    try {
-      await call("textures_extract", {});
-      toast("Textures: reading the disc in the background");
-    } catch (e) {
-      toast(String(e), true);
-    }
-  });
-  const import_btn = badge(
-    '<path d="M12 3v10m0 0 4-4m-4 4-4-4" /><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />',
-    "Import",
-  );
-  import_btn.addEventListener("click", () => {
-    const r = import_btn.getBoundingClientRect();
-    pop.style.left = `${r.left}px`;
-    pop.style.top = `${r.bottom + 6}px`;
-    pop.hidden = !pop.hidden;
-  });
-  document.addEventListener("click", (e) => {
-    if (!pop.hidden && !pop.contains(e.target) && e.target !== import_btn) pop.hidden = true;
-  }, { once: false });
-  actions.append(
-    import_btn,
-    pop,
-    re_read,
-    mk("HD upscale", "textures_upscale"),
-    badge(
-      '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />',
-      "Open dump folder",
-    ),
-  );
-  const open_dump = actions.lastElementChild;
-  open_dump.addEventListener("click", () =>
-    call("textures_open_folder", { id: "" }).catch((e) => toast(String(e), true))
-  );
-  el.append(actions);
-
-  const hint = document.createElement("p");
-  hint.className = "muted pack-hint";
-  hint.textContent = packs.length
-    ? "Packs replace game textures. \"Re-read textures\" reads the disc once, in the background, without starting the game."
-    : "No texture packs yet — \"Import…\" takes a ZIP, \"Re-read textures\" reads the disc in the background.";
-  el.append(hint);
-
-  for (const pack of packs) {
-    const card = document.createElement("div");
-    card.className = "pack" + (pack.enabled ? " on" : "");
-
-    const head = document.createElement("div");
-    head.className = "pack-head";
-    head.innerHTML = `<b>${escapeHtml(pack.name)}</b><span class="badge">${escapeHtml(pack.kind)}</span>`;
-    const meta = document.createElement("small");
-    meta.textContent = [pack.author, pack.version, `${pack.texture_count} textures`]
-      .filter(Boolean)
-      .join(" · ");
-    card.append(head, meta);
-
-    if (pack.error) {
-      const err = document.createElement("p");
-      err.className = "pack-error";
-      err.textContent = pack.error;
-      card.append(err);
-    }
-    if (pack.conflicts) {
-      const c2 = document.createElement("p");
-      c2.className = "pack-error";
-      c2.textContent = `${pack.conflicts} texture(s) overlap another active pack`;
-      card.append(c2);
-    }
-    for (const img of pack.previews ?? []) {
-      if (!hasTauri || !window.__TAURI__.core?.convertFileSrc) break;
-      const prev = document.createElement("img");
-      prev.className = "pack-preview";
-      prev.src = window.__TAURI__.core.convertFileSrc(img);
-      prev.alt = `${pack.name} preview`;
-      card.append(prev);
-    }
-
-    const row = document.createElement("div");
-    row.className = "pack-row";
-    const toggle = document.createElement("button");
-    toggle.className = "pill-switch";
-    toggle.setAttribute("role", "switch");
-    toggle.setAttribute("aria-checked", String(pack.enabled));
-    toggle.title = pack.enabled ? "On" : "Off";
-    toggle.innerHTML = `<span class="knob"></span>`;
-    toggle.addEventListener("click", async () => {
-      await call("textures_toggle", { id: pack.id, enabled: !pack.enabled }).catch((e) =>
-        toast(String(e), true)
+      ${failed ? `<small class="tex-error">${escapeHtml(texJob.message)}</small>` : ""}
+      ${!can && !running ? '<small class="tex-hint">Re-read the disc first — the upscaler needs the texture dump.</small>' : ""}
+    </div>
+    <div class="tex-actions">
+      ${
+        has
+          ? `<span class="tex-toggle"><span>Active</span><button class="pill-switch" data-hd-switch role="switch" aria-checked="${status.hd_enabled}" ${busy ? "disabled" : ""} title="${status.hd_enabled ? "On" : "Off"}"><span class="knob"></span></button></span>`
+          : ""
+      }
+      <button class="tex-btn" data-upscale ${can && !busy ? "" : "disabled"}>
+        ${texIcon("sparkles")}<span>${running ? "Upscaling…" : busy ? "Wait…" : has ? "Rebuild" : "Create pack"}</span>
+      </button>
+    </div>`;
+  sec.querySelector("[data-upscale]").addEventListener("click", startUpscale);
+  const sw = sec.querySelector("[data-hd-switch]");
+  if (sw) {
+    sw.addEventListener("click", async () => {
+      await call("textures_toggle", { id: "hd-upscale", enabled: !status.hd_enabled }).catch(
+        () => {},
       );
-      renderPacks(el);
+      refreshTextures();
     });
-    const folder = document.createElement("button");
-    folder.className = "icon-btn";
-    folder.title = "Open folder";
-    folder.setAttribute("aria-label", "Open folder");
-    folder.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" /></svg>`;
-    folder.addEventListener("click", () =>
-      call("textures_open_folder", { id: pack.id }).catch((e) => toast(String(e), true))
+  }
+  return sec;
+}
+
+function texPacks(packs) {
+  const sec = document.createElement("section");
+  sec.className = "tex-packs";
+  const shown = packs.filter((p) => p.id !== "hd-upscale");
+  const on = shown.filter((p) => p.enabled).length;
+  sec.innerHTML = `
+    <div class="tex-packs-head">
+      <div>
+        <b>Texture packs</b>
+        <small>${shown.length ? `${on} of ${shown.length} active` : "No packs installed"}</small>
+      </div>
+      <div class="menu-wrap tex-add">
+        <button class="tex-btn small" data-add>${texIcon("plus")}<span>Add pack</span>${texIcon("chevron", 13)}</button>
+        <div class="menu" data-add-menu hidden>
+          <button data-import="zip">Import ZIP…</button>
+          <button data-import="folder">Import folder…</button>
+        </div>
+      </div>
+    </div>
+    <div class="tex-pack-grid"></div>`;
+  const menu = sec.querySelector("[data-add-menu]");
+  sec.querySelector("[data-add]").addEventListener("click", () => (menu.hidden = !menu.hidden));
+  sec.querySelectorAll("[data-import]").forEach((b) => {
+    b.addEventListener("click", async () => {
+      menu.hidden = true;
+      const cmd = b.dataset.import === "zip" ? "textures_pick_import" : "textures_pick_import_folder";
+      try {
+        await call(cmd, {});
+        refreshTextures();
+      } catch {
+        // `call` already reported anything that is not a cancel.
+      }
+    });
+  });
+  const grid = sec.querySelector(".tex-pack-grid");
+  if (!shown.length) {
+    grid.insertAdjacentHTML(
+      "beforeend",
+      '<p class="tex-empty">No packs yet. Import a ZIP, or create the HD pack above.</p>',
     );
-    const del = document.createElement("button");
-    del.className = "icon-btn danger";
-    del.title = "Remove";
-    del.setAttribute("aria-label", "Remove");
-    del.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2m-9 0 1 13a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1l1-13" /></svg>`;
-    del.addEventListener("click", async () => {
-      await call("textures_remove", { id: pack.id }).catch((e) => toast(String(e), true));
-      renderPacks(el);
-    });
-    row.append(toggle, folder, del);
-    card.append(row);
-    el.append(card);
+    return sec;
+  }
+  shown.forEach((p) => grid.append(texPack(p)));
+  return sec;
+}
+
+function texPack(pack) {
+  const card = document.createElement("article");
+  card.className = "tex-pack" + (pack.enabled ? " on" : "");
+  const meta = [
+    pack.author,
+    pack.version,
+    `${texNum(pack.texture_count)} ${pack.texture_count === 1 ? "texture" : "textures"}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const tag =
+    pack.id === "xbox-buttons" ? "button patch" : pack.kind === "own-art" ? "own art" : pack.kind;
+  card.innerHTML = `
+    <div class="tex-pack-head">
+      <div class="tex-pack-title"><b>${escapeHtml(pack.name)}</b><span class="tex-tag">${escapeHtml(tag)}</span></div>
+      <button class="pill-switch" role="switch" aria-checked="${pack.enabled}" title="${pack.enabled ? "On" : "Off"}"><span class="knob"></span></button>
+    </div>
+    <small class="tex-pack-meta">${escapeHtml(meta)}</small>
+    ${pack.error ? `<small class="tex-error">${escapeHtml(pack.error)}</small>` : ""}
+    ${
+      pack.conflicts
+        ? `<small class="tex-error">${texNum(pack.conflicts)} ${pack.conflicts === 1 ? "texture overlaps" : "textures overlap"} another active pack</small>`
+        : ""
+    }
+    <div class="tex-pack-foot">
+      <span class="tex-pack-state">${pack.enabled ? "Active" : "Off"}</span>
+      <div class="tex-pack-tools">
+        <button class="tex-tool" data-open title="Open folder" aria-label="Open folder">${texIcon("folder", 15)}</button>
+        <button class="tex-tool danger" data-del title="Remove pack" aria-label="Remove pack">${texIcon("trash", 15)}</button>
+      </div>
+    </div>`;
+  for (const img of pack.previews ?? []) {
+    if (!hasTauri || !window.__TAURI__.core?.convertFileSrc) break;
+    const prev = document.createElement("img");
+    prev.className = "tex-pack-preview";
+    prev.src = window.__TAURI__.core.convertFileSrc(img);
+    prev.alt = `${pack.name} preview`;
+    card.querySelector(".tex-pack-foot").before(prev);
+  }
+  card.querySelector(".pill-switch").addEventListener("click", async () => {
+    await call("textures_toggle", { id: pack.id, enabled: !pack.enabled }).catch(() => {});
+    refreshTextures();
+  });
+  card.querySelector("[data-open]").addEventListener("click", () =>
+    call("textures_open_folder", { id: pack.id }).catch(() => {}),
+  );
+  const del = card.querySelector("[data-del]");
+  let armed = false;
+  let reset = null;
+  const disarm = () => {
+    armed = false;
+    clearTimeout(reset);
+    del.classList.remove("armed");
+    del.innerHTML = texIcon("trash", 15);
+    del.title = "Remove pack";
+    del.setAttribute("aria-label", "Remove pack");
+  };
+  del.addEventListener("click", async () => {
+    if (!armed) {
+      armed = true;
+      del.classList.add("armed");
+      del.innerHTML = texIcon("alert", 15);
+      del.title = "Click again to remove";
+      del.setAttribute("aria-label", "Click again to remove");
+      reset = setTimeout(disarm, 3500);
+      return;
+    }
+    disarm();
+    await call("textures_remove", { id: pack.id }).catch(() => {});
+    refreshTextures();
+  });
+  return card;
+}
+
+async function startRead() {
+  texJob = { kind: "read", state: "running", message: "Reading textures from the disc …", count: null };
+  refreshTextures();
+  try {
+    await call("textures_extract", {});
+  } catch (e) {
+    texJob = { kind: "read", state: "error", message: String(e), count: null };
+    refreshTextures();
   }
 }
 
+async function startUpscale() {
+  texJob = { kind: "upscale", state: "running", message: "Starting the upscaler …", count: null };
+  refreshTextures();
+  try {
+    await call("textures_upscale", {});
+  } catch (e) {
+    texJob = { kind: "upscale", state: "error", message: String(e), count: null };
+    refreshTextures();
+  }
+}
+
+function texJobEvent(kind, payload) {
+  const state = payload?.state ?? "";
+  const message = payload?.message ?? "";
+  if (state === "done") {
+    toast(kind === "read" ? `Disc textures: ${message}` : "HD pack ready");
+    texJob = { kind, state: "", message: "", count: null };
+  } else if (state === "error") {
+    toast(kind === "read" ? `Reading failed: ${message}` : `HD upscale failed: ${message}`, true);
+    texJob = { kind, state: "error", message, count: null };
+  } else {
+    texJob = { kind, state, message, count: payload?.count ?? null };
+  }
+  if (activeTab !== "textures") return;
+  const live = texJob.kind === "read" || document.querySelector(".tex-pane [data-job-line]");
+  if (state === "progress" && live) {
+    updateTexLive();
+  } else {
+    refreshTextures();
+  }
+}
+
+function updateTexLive() {
+  const pane = document.querySelector(".tex-pane");
+  if (!pane) return;
+  pane.querySelectorAll("[data-job-line]").forEach((el) => (el.textContent = texJob.message));
+  const copy = pane.querySelector("[data-dump-copy]");
+  if (copy && texJob.kind === "read") {
+    copy.textContent =
+      texJob.count != null ? `${texNum(texJob.count)} textures read …` : texJob.message;
+  }
+  const bar = pane.querySelector(".tex-progress span");
+  if (bar) {
+    const m = /^\[(\d+)\s*\/\s*(\d+)\]/.exec(texJob.message);
+    if (m) bar.style.width = `${Math.min(100, (Number(m[1]) / Math.max(1, Number(m[2]))) * 100)}%`;
+  }
+}
 function scheduleSave() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(saveSettings, 350);
@@ -1118,22 +1246,13 @@ document.addEventListener("visibilitychange", () => {
 window.addEventListener("focus", refreshState);
 
 if (hasTauri && window.__TAURI__.event) {
-  for (const ev of ["textures-extract", "textures-upscale"]) {
-    const kind = ev === "textures-upscale" ? "HD upscale" : "Textures";
-    window.__TAURI__.event.listen(ev, (e) => {
-      const st = e.payload?.state ?? "";
-      const msg = e.payload?.message ?? "";
-      jobStatus.kind = kind;
-      jobStatus.state = st;
-      jobStatus.message = msg;
-      if (window.packsEl) renderPacks(window.packsEl);
-      if (st === "done") toast(`Textures: ${msg}`);
-      if (st === "error") toast(`Textures: ${msg}`, true);
-      localStorage.setItem(
-        "dumpStale",
-        ev === "textures-upscale" && st === "done" ? "0" : localStorage.getItem("dumpStale") ?? "1",
-      );
-      if (st !== "running") refreshState();
-    });
-  }
+  window.__TAURI__.event.listen("textures-extract", (e) => texJobEvent("read", e.payload));
+  window.__TAURI__.event.listen("textures-upscale", (e) => texJobEvent("upscale", e.payload));
 }
+
+// Close the Add-pack menu when clicking anywhere else.
+document.addEventListener("click", (e) => {
+  document.querySelectorAll(".tex-add .menu").forEach((m) => {
+    if (!m.hidden && !m.parentElement.contains(e.target)) m.hidden = true;
+  });
+});

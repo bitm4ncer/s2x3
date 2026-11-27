@@ -11,6 +11,11 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
+[features]
+# `tauri build` (and the CLI's release path) passes this feature to embed
+# the frontend; without it the window stays blank.
+custom-protocol = ["tauri/custom-protocol"]
+
 [dependencies]
 image = { version = "0.25", default-features = false, features = ["png"] }
 tauri = { version = "2", features = ["protocol-asset"] }

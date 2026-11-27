@@ -9,6 +9,7 @@
 use s2x3_core::textures::{self as tx, MergeReport, PackEntry, MANIFEST};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use tauri::Emitter;
 
 /// One pack as the UI shows it.
@@ -146,12 +147,129 @@ fn pack_dtos(config: &s2x3_core::Config) -> Vec<TexturePackDto> {
     );
     tx::list(&config.paths.textures_packs())
         .iter()
+        // An empty folder without a manifest is leftover work (a failed
+        // upscale, a half-copied import), not a pack the user can act on.
+        .filter(|e| e.pack.is_some() || e.texture_count > 0)
         .map(|e| {
             let enabled = config.textures.enabled.get(&e.id).copied();
             let conflict_count = conflict_hits(e, &conflicts);
             dto_from(e, enabled, conflict_count)
         })
         .collect()
+}
+
+/// What the textures tab needs to show the dump state without hashing the
+/// disc: live file count, when it was read, and whether it still matches the
+/// configured ISO (cheap size + mtime fingerprint).
+#[derive(Debug, Clone, Serialize)]
+pub struct TexturesStatusDto {
+    pub dump_path: String,
+    pub dump_count: usize,
+    pub read_at: u64,
+    pub needs_read: bool,
+    pub up_to_date: bool,
+    /// Short, user-facing explanation of the state.
+    pub reason: String,
+    pub iso_present: bool,
+    pub iso_name: String,
+    pub hd_count: usize,
+    pub hd_enabled: bool,
+}
+
+fn iso_stamp(path: &Path) -> Option<(u64, u64)> {
+    let md = std::fs::metadata(path).ok()?;
+    let mtime = md
+        .modified()
+        .ok()?
+        .duration_since(UNIX_EPOCH)
+        .ok()?
+        .as_secs();
+    Some((md.len(), mtime))
+}
+
+/// A folder holding only empty directories (the leftovers of a failed
+/// upscale: `hd-upscale/textures/`). Only those are safe to clean up.
+fn only_empty_dirs(dir: &Path) -> bool {
+    let Ok(read) = std::fs::read_dir(dir) else {
+        return false;
+    };
+    read.flatten().all(|e| {
+        let p = e.path();
+        p.is_dir()
+            && std::fs::read_dir(&p)
+                .map(|mut d| d.next().is_none())
+                .unwrap_or(false)
+    })
+}
+
+fn status_dto(config: &s2x3_core::Config) -> TexturesStatusDto {
+    let dump = config.paths.textures_dump();
+    let dump_count = tx::texture_files(&dump);
+    let iso = &config.paths.iso;
+    let iso_present = iso.is_file();
+    let stamp = iso_stamp(iso);
+    let mut needs_read = false;
+    let mut reason = "Textures ready".to_string();
+    if dump_count == 0 {
+        needs_read = true;
+        reason = if iso_present {
+            "No textures read yet".into()
+        } else {
+            "No disc image".into()
+        };
+    } else if config.textures.iso_marker.is_empty() {
+        needs_read = true;
+        reason = "Disc textures were never read".into();
+    } else if let Some((size, mtime)) = stamp {
+        let known = config.textures.iso_size != 0;
+        if known && (size != config.textures.iso_size || mtime != config.textures.iso_mtime) {
+            needs_read = true;
+            reason = "The disc image changed".into();
+        } else if config.textures.dump_count != 0 && dump_count != config.textures.dump_count {
+            needs_read = true;
+            reason = "The texture dump is incomplete".into();
+        }
+    }
+    // Older configs predate `dump_read_at`; the dump folder's mtime is the
+    // best available "when was this read" hint.
+    let read_at = if config.textures.dump_read_at != 0 {
+        config.textures.dump_read_at
+    } else {
+        std::fs::metadata(&dump)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0)
+    };
+    let pack = config.paths.textures_packs().join("hd-upscale");
+    let hd_count = tx::texture_files(&pack.join("textures"));
+    if hd_count == 0 && !pack.join(MANIFEST).is_file() && only_empty_dirs(&pack) {
+        // Clean up the shell older builds left behind on a failed run.
+        let _ = std::fs::remove_dir_all(&pack);
+    }
+    TexturesStatusDto {
+        dump_path: dump.display().to_string(),
+        dump_count,
+        read_at,
+        needs_read,
+        up_to_date: !needs_read,
+        reason,
+        iso_present,
+        iso_name: iso
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default()
+            .to_string(),
+        hd_count,
+        hd_enabled: config.textures.enabled.get("hd-upscale").copied().unwrap_or(false),
+    }
+}
+
+#[tauri::command]
+pub fn textures_status() -> Result<TexturesStatusDto, String> {
+    let (config, _) = crate::load().map_err(|e| format!("{e:#}"))?;
+    Ok(status_dto(&config))
 }
 
 /// How many of the pack's texture files are claimed by another enabled pack
@@ -251,7 +369,7 @@ pub fn textures_extract(app: tauri::AppHandle) -> Result<String, String> {
             );
         };
         emit("running", "Reading textures from the disc …");
-        let r = (|| -> anyhow::Result<()> {
+        let r = (|| -> anyhow::Result<String> {
             let (mut config, _) = crate::load()?;
             if !config.paths.iso.is_file() {
                 anyhow::bail!(
@@ -262,15 +380,50 @@ pub fn textures_extract(app: tauri::AppHandle) -> Result<String, String> {
             let current = tx::iso_marker(&config)?;
             // The extractor is idempotent (existing files are skipped), so an
             // explicit click always runs it: the pack follows the dump.
-            let summary = tx::run_extract(&config)?;
+            // Stream the growing file count while it works.
+            let dump = config.paths.textures_dump();
+            let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let monitor = {
+                let app = app.clone();
+                let stop = stop.clone();
+                let dump = dump.clone();
+                std::thread::spawn(move || {
+                    while !stop.load(Ordering::Relaxed) {
+                        let n = tx::texture_files(&dump);
+                        let _ = app.emit(
+                            "textures-extract",
+                            serde_json::json!({
+                                "state": "progress",
+                                "message": format!("{n} textures read …"),
+                                "count": n,
+                            }),
+                        );
+                        std::thread::sleep(Duration::from_millis(1200));
+                    }
+                })
+            };
+            let extracted = tx::run_extract(&config);
+            stop.store(true, Ordering::Relaxed);
+            let _ = monitor.join();
+            let summary = extracted?;
             config.textures.iso_marker = current;
+            if let Some((size, mtime)) = iso_stamp(&config.paths.iso) {
+                config.textures.iso_size = size;
+                config.textures.iso_mtime = mtime;
+            }
+            let count = tx::texture_files(&config.paths.textures_dump());
+            config.textures.dump_count = count;
+            config.textures.dump_read_at = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            emit("progress", "Patching Xbox button prompts …");
             generate_xbox_pack(&mut config)?;
             config.save()?;
-            emit("done", &summary);
-            Ok(())
+            Ok(format!("{summary} - {count} textures"))
         })();
         match r {
-            Ok(()) => {}
+            Ok(summary) => emit("done", &summary),
             Err(e) => emit("error", &format!("{e:#}")),
         }
         EXTRACT_RUNNING.store(false, Ordering::SeqCst);
@@ -294,11 +447,12 @@ pub fn textures_upscale(app: tauri::AppHandle) -> Result<String, String> {
                 serde_json::json!({ "state": state, "message": message }),
             );
         };
-        emit("running", "Upscaling textures (this takes minutes) …");
+        emit("running", "Upscaling textures …");
         let r = (|| -> anyhow::Result<String> {
             let (mut config, _) = crate::load()?;
             let mut on_line = |line: &str| emit("progress", line);
             let pack = tx::run_upscale_streaming(&config, &mut on_line)?;
+            emit("progress", "Activating the HD pack …");
             // Enable BEFORE merging: the merge only copies enabled packs, so
             // merging first would ship an active set without the HD files.
             tx::enable_and_merge(&mut config, "hd-upscale")?;
@@ -314,22 +468,12 @@ pub fn textures_upscale(app: tauri::AppHandle) -> Result<String, String> {
     Ok("started".into())
 }
 
-/// Open a pack's folder (or the dump when the id is empty) in the system
-/// file manager.
-/// Whether re-reading the disc makes sense: the ISO changed, or the dump
-/// grew since the last pack patch.
+/// Whether re-reading the disc makes sense: no dump yet, the ISO fingerprint
+/// changed, or an earlier read stopped halfway.
 #[tauri::command]
 pub fn textures_dump_stale() -> Result<bool, String> {
     let (config, _) = crate::load().map_err(|e| format!("{e:#}"))?;
-    let iso_moved = tx::iso_marker(&config)
-        .map(|m| m != config.textures.iso_marker)
-        .unwrap_or(true);
-    let out = config
-        .paths
-        .textures_packs()
-        .join("xbox-buttons")
-        .join("textures");
-    Ok(iso_moved || !crate::texreplace::complete(&config.paths.textures_dump(), &out))
+    Ok(status_dto(&config).needs_read)
 }
 
 #[tauri::command]
@@ -370,7 +514,7 @@ mod tests {
     use std::fs;
     use tempfile::TempDir;
 
-    const MANIFEST: &str = "\
+    const PACK: &str = "\
 name = \"Xbox Buttons\"
 author = \"s2x3\"
 version = \"1.0.0\"
@@ -378,14 +522,19 @@ kind = \"own-art\"
 ";
 
     fn entry_with(id: &str, err: Option<&str>, count: usize) -> s2x3_core::textures::PackEntry {
-        let manifest = s2x3_core::textures::read_manifest;
-        let _ = manifest;
         s2x3_core::textures::PackEntry {
             id: id.to_string(),
             pack: None,
             error: err.map(|e| e.to_string()),
             texture_count: count,
         }
+    }
+
+    fn config_in(tmp: &Path) -> s2x3_core::Config {
+        let mut c = s2x3_core::Config::default();
+        c.paths.textures = tmp.join("textures");
+        c.paths.iso = tmp.join("game.iso");
+        c
     }
 
     #[test]
@@ -423,5 +572,66 @@ kind = \"own-art\"
         write_manifest_if_missing(&dir);
         let m = s2x3_core::textures::read_manifest(&dir).unwrap();
         assert_eq!(m.name, "x", "an existing manifest is not overwritten");
+    }
+
+    #[test]
+    fn status_tracks_the_dump_and_the_disc() {
+        let tmp = TempDir::new().unwrap();
+        let mut c = config_in(tmp.path());
+        fs::write(&c.paths.iso, b"disc-one").unwrap();
+        let dump = c.paths.textures_dump();
+        fs::create_dir_all(&dump).unwrap();
+
+        let s = status_dto(&c);
+        assert!(s.needs_read);
+        assert_eq!(s.reason, "No textures read yet");
+        assert_eq!(s.dump_count, 0);
+
+        fs::write(dump.join("aaaaaaaaaaaaaaaa.png"), b"x").unwrap();
+        assert!(
+            status_dto(&c).read_at > 0,
+            "legacy configs fall back to the dump folder's mtime"
+        );
+        let (size, mtime) = iso_stamp(&c.paths.iso).unwrap();
+        c.textures.iso_marker = "marker".into();
+        c.textures.iso_size = size;
+        c.textures.iso_mtime = mtime;
+        c.textures.dump_count = 1;
+        c.textures.dump_read_at = 123;
+        let s = status_dto(&c);
+        assert!(!s.needs_read, "{}", s.reason);
+        assert_eq!(s.read_at, 123);
+        assert_eq!(s.dump_count, 1);
+
+        fs::write(&c.paths.iso, b"disc-two-is-longer").unwrap();
+        let s = status_dto(&c);
+        assert!(s.needs_read);
+        assert_eq!(s.reason, "The disc image changed");
+    }
+
+    #[test]
+    fn failed_upscale_shell_is_recognised() {
+        let tmp = TempDir::new().unwrap();
+        let shell = tmp.path().join("hd-upscale");
+        fs::create_dir_all(shell.join("textures")).unwrap();
+        assert!(only_empty_dirs(&shell));
+        fs::write(shell.join("textures/aaaaaaaaaaaaaaaa.png"), b"x").unwrap();
+        assert!(!only_empty_dirs(&shell));
+    }
+
+    #[test]
+    fn empty_folders_do_not_show_up_as_broken_packs() {
+        let tmp = TempDir::new().unwrap();
+        let c = config_in(tmp.path());
+        let packs = c.paths.textures_packs();
+        fs::create_dir_all(packs.join("hd-upscale")).unwrap();
+        fs::create_dir_all(packs.join("good").join("textures")).unwrap();
+        fs::write(packs.join("good").join(MANIFEST), PACK).unwrap();
+        fs::write(packs.join("good").join("textures/aaaaaaaaaaaaaaaa.png"), b"x").unwrap();
+
+        let list = pack_dtos(&c);
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].id, "good");
+        assert_eq!(list[0].texture_count, 1);
     }
 }

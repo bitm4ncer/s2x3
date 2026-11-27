@@ -162,6 +162,18 @@ pub struct TexturesSettings {
     /// Hash of the ISO the offline extraction ran against ("" = never).
     #[serde(default)]
     pub iso_marker: String,
+    /// Cheap ISO fingerprint taken at extraction time: size and mtime. Lets
+    /// the UI notice a swapped disc without hashing gigabytes on every render.
+    #[serde(default)]
+    pub iso_size: u64,
+    #[serde(default)]
+    pub iso_mtime: u64,
+    /// Textures in the dump after the last complete read, and when it ran
+    /// (Unix seconds). A different live count means an interrupted read.
+    #[serde(default)]
+    pub dump_count: usize,
+    #[serde(default)]
+    pub dump_read_at: u64,
     /// The legacy texreplace migration ran once; deletions of the imported
     /// pack stay deleted.
     #[serde(default)]

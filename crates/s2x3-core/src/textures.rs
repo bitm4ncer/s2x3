@@ -93,6 +93,12 @@ fn png_count(textures_dir: &Path) -> usize {
         .unwrap_or(0)
 }
 
+/// Number of `*.png` files directly inside a dump or a pack's `textures/`
+/// folder. Cheap enough for the UI's status line (one directory read).
+pub fn texture_files(dir: &Path) -> usize {
+    png_count(dir)
+}
+
 /// Stems of the pack's `textures/*.png` that are not valid engine hashes.
 fn bad_hash_names(dir: &Path) -> Vec<String> {
     std::fs::read_dir(dir.join("textures"))
@@ -454,16 +460,31 @@ pub fn run_upscale_streaming(
             tool.display()
         );
     }
+    let dump = config.paths.textures_dump();
+    if png_count(&dump) == 0 {
+        anyhow::bail!("no textures to upscale - re-read the disc first (the dump is empty)");
+    }
     let pack = config.paths.textures_packs().join("hd-upscale");
-    std::fs::create_dir_all(&pack).with_context(|| format!("create {}", pack.display()))?;
+    // Build the result outside `packs/`: a failed or interrupted run must not
+    // leave a half-written folder that the UI then reports as a broken pack.
+    let work = config.paths.textures.join(".upscale-work");
+    let work_tex = work.join("textures");
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work_tex).with_context(|| format!("create {}", work.display()))?;
     // The tool's `--esrgan` wants the executable's path; `--setup` downloads
     // it there when it is missing (into the launcher's own tree, never the
     // engine checkout).
+    // `EXE_SUFFIX` already carries the dot on Windows; `with_extension`
+    // would produce `realesrgan-ncnn-vulkan..exe` and make every run "set up"
+    // again (and fail) even when the binary is installed.
     let exe = config
         .paths
         .textures
-        .join(".tools/realesrgan/realesrgan-ncnn-vulkan")
-        .with_extension(std::env::consts::EXE_SUFFIX);
+        .join(".tools/realesrgan")
+        .join(format!(
+            "realesrgan-ncnn-vulkan{}",
+            std::env::consts::EXE_SUFFIX
+        ));
     let tool_cmd = |args: &[&str]| {
         let mut c = std::process::Command::new(python());
         c.arg(&tool).args(args);
@@ -476,18 +497,37 @@ pub fn run_upscale_streaming(
             &mut |_| {},
         )?;
     }
-    run_tool(
+    // `--all` is required: without it the tool upscales the (empty) name list
+    // and "succeeds" instantly with no files.
+    let run = run_tool(
         tool_cmd(&[
+            "--all",
             "--dump",
-            config.paths.textures_dump().to_string_lossy().as_ref(),
+            dump.to_string_lossy().as_ref(),
             "--out",
-            pack.join("textures").to_string_lossy().as_ref(),
+            work_tex.to_string_lossy().as_ref(),
             "--esrgan",
             exe.to_string_lossy().as_ref(),
         ]),
         "upscale-textures",
         on_line,
-    )?;    std::fs::write(
+    );
+    if let Err(e) = run {
+        let _ = std::fs::remove_dir_all(&work);
+        return Err(e);
+    }
+    let produced = png_count(&work_tex);
+    if produced == 0 {
+        let _ = std::fs::remove_dir_all(&work);
+        anyhow::bail!(
+            "the upscaler finished but produced no textures - every dumped \
+             texture may be smaller than its minimum size"
+        );
+    }
+    std::fs::create_dir_all(&pack).with_context(|| format!("create {}", pack.display()))?;
+    swap_in(&work_tex, &pack.join("textures"))?;
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::write(
         pack.join(MANIFEST),
         format!(
             "name = \"HD Upscale\"\nauthor = \"s2x3\"\nversion = \"1.0.0\"\nkind = \"upscale\"\n"
@@ -495,6 +535,29 @@ pub fn run_upscale_streaming(
     )
     .with_context(|| format!("write {}", pack.join(MANIFEST).display()))?;
     Ok(pack)
+}
+
+/// Move `new_dir` into `target`, keeping the old contents until the swap
+/// worked. Restores the old folder when the rename fails.
+fn swap_in(new_dir: &Path, target: &Path) -> Result<()> {
+    let old = target.with_extension("old");
+    let _ = std::fs::remove_dir_all(&old);
+    if target.exists() {
+        std::fs::rename(target, &old)
+            .with_context(|| format!("move aside {}", target.display()))?;
+        match std::fs::rename(new_dir, target) {
+            Ok(()) => {
+                let _ = std::fs::remove_dir_all(&old);
+                Ok(())
+            }
+            Err(e) => {
+                let _ = std::fs::rename(&old, target);
+                Err(anyhow::Error::new(e).context(format!("swap in {}", target.display())))
+            }
+        }
+    } else {
+        std::fs::rename(new_dir, target).with_context(|| format!("install {}", target.display()))
+    }
 }
 
 /// Run the tool (a prepared command) and stream its stdout lines to
@@ -530,8 +593,7 @@ fn run_tool(
         }
         let recent: Vec<&str> = tail.lines().rev().take(3).collect();
         let recent: Vec<String> = recent.into_iter().rev().map(|s| s.to_string()).collect();
-        anyhow::bail!("{what} failed ({status:?}): {}", recent.join("
-"));
+        anyhow::bail!("{what} failed ({status:?}): {}", recent.join("\n"));
     }
     Ok(())
 }
