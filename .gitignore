@@ -9,7 +9,6 @@ apps/desktop/src-tauri/gen/
 apps/desktop/src/fonts/*.ttf
 # the bundled display face is OFL and part of the source
 !apps/desktop/src/fonts/Tomorrow-BlackItalic.ttf
-# premium button art (third party, do not redistribute)
 
 .design/*~lock~
 

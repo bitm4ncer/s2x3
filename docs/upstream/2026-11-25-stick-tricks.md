@@ -5,8 +5,10 @@
 - Status: patched locally, to be proposed upstream. Two variants exist
   (checked 2026-12-12): the simple one below is commit `b958f56` on the fork
   branch `s2x3/dump-textures`; an air-gated one (flips only while airborne,
-  re-arm at stick centre) is WIP commit `19fa833` on the fork branch `s2x3/stick-tricks`, from the Linux checkout
-  `~/Projects/ssx3/ssx3-decomp` on `s2x3/stick-tricks`, based on `321776e`.
+  re-arm at stick centre) is local commit `38eeafe` on `s2x3/stick-tricks`
+  in the Linux checkout `~/Projects/ssx3/ssx3-decomp`, rebased onto upstream
+  `c930326`. The fork still holds the older backup `19fa833` (base
+  `321776e`). No PR is open.
 - s2X3 setting: `SSX3_STICK_TRICKS=right` (choice: off / right / left)
 
 ## Symptoms / request

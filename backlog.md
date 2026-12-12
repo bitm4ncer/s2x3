@@ -144,13 +144,16 @@ gegen `andersfischernielsen/ssx3-decomp` `main` (`c930326`, PR #198):
       auf `dump-textures` auf), `s2x3/big-mountain-ambience-traces` (1 voraus,
       nur Diagnose).
 - [ ] **Fork-`main` ist 160 Commits hinter Upstream**; synchronisieren.
-- [x] **Linux-Stick-Tricks gesichert** (2026-12-12): WIP-Commit `19fa833`
-      auf `bitm4ncer/ssx3-decomp` `s2x3/stick-tricks` (Air-Gating plus ein
-      älterer `SSX3_ASPECT=cover`-Stand, Basis `321776e`).
-- [ ] **Linux-Engine-Checkout aktualisieren.** `~/Projects/ssx3/ssx3-decomp`
-      ist 1152 Commits hinter Upstream und kennt weder HUD-Edge noch
-      Batch-Upscaler. `s2x3/stick-tricks` auf Upstream rebasen, dabei den
-      Cover-Teil verwerfen (ersetzt durch PR #95), dann neu bauen.
+- [x] **Linux-Engine-Checkout aktualisiert** (2026-12-12):
+      `~/Projects/ssx3/ssx3-decomp` steht auf Upstream `c930326` plus dem
+      Stick-Tricks-Commit und ist neu gebaut.
+- [ ] **`s2x3/stick-tricks`: Fork und lokal laufen auseinander.** Lokal liegt
+      der rebased Commit `38eeafe` (Air-Gating auf `c930326`, ohne den alten
+      `SSX3_ASPECT=cover`-Teil); auf `bitm4ncer/ssx3-decomp` liegt noch das
+      Backup `19fa833` auf Basis `321776e`. Entscheiden: Fork per Force-Push
+      ersetzen oder den Fork-Branch löschen. Vor einem PR aufräumen:
+      `stick_pulse`/`PULSE` sind tot, der Kommentar beschreibt noch Pulse,
+      ein geskriptetes Szenario fehlt.
 - [ ] **`controller_rect_is_a_photo` wird nie aufgerufen**
       (`texreplace.rs`, einzige Build-Warnung). `patch_atlas` ersetzt das
       Controller-Rechteck deshalb auf jedem gematchten Sheet, auch auf den
@@ -159,9 +162,8 @@ gegen `andersfischernielsen/ssx3-decomp` `main` (`c930326`, PR #198):
       löschen (auf dem Linux-Rechner liegt kein Dump).
 - [ ] **`cargo fmt` fehlt auf dem Linux-Rechner** (`rustup component add
       rustfmt`); die Format-Prüfung aus `AGENTS.md` läuft dort nicht.
-- [ ] **Button-Art fehlt auf frischen Checkouts.** `xbox-*.png`/`ps2-*.png`
-      sind git-ignoriert (Medevenx); der Launcher fällt dann auf Inline-SVG
-      zurück. Die Dateien zwischen den Rechnern von Hand kopieren.
+- [x] **Button-Art ist getrackt** (`8e57da8`); fehlt eine Datei, fällt der
+      Launcher auf Inline-SVG zurück (`7081016`).
 - [ ] **`assets/glyphs/ps2-slot{1..4}.png` sind aus dem Spiel geschnittene
       Sprites** (20×20, Commit `4e53cfc`) und kollidieren mit Hard Rule 1 in
       `AGENTS.md`. Ersatz: Hashes/Signaturen der vier Slots statt der Bilder
@@ -177,11 +179,15 @@ gegen `andersfischernielsen/ssx3-decomp` `main` (`c930326`, PR #198):
 
 ## Licensing flag (checked 2026-12-12)
 
-- `apps/desktop/src/assets/buttons/*.png` (Medevenx "PlayStation Buttons"
-  sprite crops) are **gitignored** � correct, they must not ship in the repo.
-- `apps/desktop/src-tauri/assets/glyphs/*.png` carry the SAME Medevenx art
-  (the ring A/B/X/Y and the RB/LB/RT/LT box crops) and ARE committed
-  (`49ef733`, `441a034`). Their license is uncertain: either confirm the
-  permit or regenerate equivalent art in-house before the repo is public.
-  The PS2 slot references (`ps2-slot{1..4}.png`) are crops from the game's
-  own atlas � also game-derived; review under Hard Rule 3.
+Offene Entscheidung, das Repo ist bereits öffentlich:
+
+- [ ] **Medevenx-Art im Repo.** `apps/desktop/src/assets/buttons/*.png`
+      (seit `8e57da8` getrackt) und
+      `apps/desktop/src-tauri/assets/glyphs/{a,b,x,y,rb,lb,rt,lt}.png`
+      (`49ef733`, `441a034`) sind Ausschnitte aus „PlayStation Buttons“ von
+      Medevenx. `THIRD_PARTY.md` nennt die Erlaubnis für private,
+      nicht-kommerzielle Fan-Projekte; ob das die Weitergabe in einem
+      öffentlichen Repo und in den Installern deckt, ist nicht bestätigt.
+      Erlaubnis klären oder gleichwertige eigene Art erzeugen.
+- [ ] **`ps2-slot{1..4}.png` stammen aus dem Atlas des Spiels** (siehe
+      Housekeeping); unter Hard Rule 1 und 3 prüfen.

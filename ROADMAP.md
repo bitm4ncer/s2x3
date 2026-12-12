@@ -38,7 +38,7 @@ Play and get into the game; the app never blocks on the engine.
 
 - First-run wizard: choose disc image, verify serial `SLUS_207.72`, show size
   and region, choose save folder.
-- Engine setup: clone/pin `ssx3-decomp`, run `tools/setup.py` with
+- Engine setup: clone/pin `ssx3-decomp`, run its setup (`cargo setup`) with
   `SSX3_ISO`, show progress, run the build, verify the binary.
 - Disk-space and toolchain checks (Rust, Python).
 - Desktop entry and icon (Linux), shortcut (Windows), app bundle (macOS).

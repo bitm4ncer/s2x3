@@ -5,9 +5,11 @@
 written in this repository. It is not derived from EA promotional art.
 No game assets are stored here.
 
-Controller glyphs load from `buttons/xbox-*.png` and `buttons/ps2-*.png`.
-That art is third party ("PlayStation Buttons" by Medevenx, see
-`THIRD_PARTY.md`), git-ignored and not redistributed; copy it in by hand. A
-checkout without it falls back to the original inline SVG shapes in `main.js`. `fonts/` contains the bundled **Tomorrow Black Italic**
-display face and its SIL OFL 1.1 license. The legacy Archie Pro Italic file is
-personal-use and local-only; the UI no longer loads it.
+Controller glyphs load from `buttons/xbox-*.png` and `buttons/ps2-*.png`,
+third-party art ("PlayStation Buttons" by Medevenx, see `THIRD_PARTY.md`)
+that is tracked in the repository. If an image is missing, the UI falls back
+to plain inline SVG shapes in `main.js`.
+
+`fonts/` contains the bundled **Tomorrow Black Italic** display face and its
+SIL OFL 1.1 license. The legacy Archie Pro Italic file is personal-use and
+local-only; the UI no longer loads it.
