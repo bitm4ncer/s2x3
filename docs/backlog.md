@@ -23,6 +23,35 @@ Kurz gehalten: was bewusst liegen bleibt, mit Grund und nächstem Schritt.
   Fork-Branch `s2x3/ui-palette` und in `sdump/plugins/tricky`. Nächster Schritt:
   eigenen Fork veröffentlichen und `TRICKY_REPO`/`TRICKY_PIN` darauf zeigen.
 
+## Texturen / HD-Upscale
+
+- **Batch-Upscaler ist gemergt (Engine-PR #108), Launcher nutzt ihn über die
+  `--batch`-Probe.** Offen: den vollständigen Dump einmal mit dem gemergten
+  Tool durchlaufen und die Endzeit messen. Benchmark: 256 Texturen = 189,6 s,
+  hochgerechnet ca. 1,5 h für die 6.719 passenden Texturen statt 8+ h. Danach
+  den lokalen Tool-Patch in `~/Projects/ssx3/sdump/tools/upscale-textures.py`
+  verwerfen und das Engine-Checkout auf `upstream/main` aktualisieren.
+- **Launcher schließen während eines Texture-Jobs hinterlässt verwaiste
+  Python-/Real-ESRGAN-Prozesse.** Das Ergebnis wird nie als Pack übernommen,
+  `.upscale-work` bleibt liegen. Beim App-Exit den Job-Baum beenden oder den
+  Job beim nächsten Start erkennen/übernehmen. (Zweimal beobachtet.)
+- **Batch-Fortschritt ist chunkweise.** Die UI zeigt minutenlang
+  „batch N: 256 textures“, dann einen Schub `[i/n]`-Zeilen. Fortschritt pro
+  Chunk (Start/Fertig/ETA) oder kleinere Chunks mit mehr Startkosten abwägen.
+- **Per-Image-Pfad bricht bei manchen Texturen ab.** 30er-Benchmark: nur 10
+  Ausgaben, dann Ende; die konkrete Exception wurde nicht isoliert. Batch hat
+  einen Fallback, aber die Ursache (kaputtes PNG, Modell/VRAM?) sollte
+  reproduziert werden, damit der Fallback nicht dauerhaft gebraucht wird.
+- **`--jobs 8` crasht** (`0xC0000005`, 888 s für 27 Ausgaben). Batch ignoriert
+  `--jobs`; den Schalter im Tool klemmen oder klar dokumentieren.
+- **Dump-Umfang unstimmig:** 22.348 PNGs im Dump, der Engine-Extraktor meldet
+  beim Re-Read „0 written, 5.714 already there, from 7.375 archives (428 bad
+  entries)“. Prüfen, ob alte/doppelte Texturen im Dump liegen und ob die 428
+  bad entries echte fehlende Texturen sind.
+- **HD-Pack-Merge hat keinen Fortschritt.** Nach dem Upscale kopiert
+  `enable_and_merge` alle HD-Texturen nach `active/` (doppelter Plattenplatz,
+  kann lange dauern), ohne Event. Status/Progress ergänzen.
+
 ## Musik / BIG Mountain Ambience
 
 - **Report „im Rennen keine Musik" ist im HEAD `c91b43f` nicht reproduziert.**
