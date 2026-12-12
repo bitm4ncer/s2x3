@@ -33,7 +33,19 @@ pub struct TrickyDto {
     pub peak: String,
     pub events: usize,
     pub busy: bool,
+    /// How far a running course import or front end build is; `None` while
+    /// a job has not reported countable steps.
+    pub progress: Option<ProgressDto>,
     pub log: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct ProgressDto {
+    /// Steps finished so far: courses imported or crates compiled.
+    pub done: usize,
+    pub total: usize,
+    /// What the importer is working on right now.
+    pub label: String,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -101,11 +113,84 @@ fn manifest_summary(text: &str) -> (String, usize) {
     (peak, events)
 }
 
+/// Read a course import's progress from its log. The importer prints one
+/// `Importing <course> / <mode>` line as it starts each of the manifest's
+/// events and `Prepared N course/mode archives` after the last one. Returns
+/// `None` when the log belongs to another job (install, build).
+fn prepare_progress(log: &str, events: usize) -> Option<ProgressDto> {
+    if !log.lines().any(|l| l.starts_with("plugin tricky: preparing")) {
+        return None;
+    }
+    let started: Vec<&str> = log
+        .lines()
+        .filter_map(|l| l.strip_prefix("Importing "))
+        .collect();
+    let total = events.max(started.len());
+    let finished = log
+        .lines()
+        .any(|l| l.starts_with("Prepared ") && l.contains("course/mode archives"));
+    Some(if finished {
+        ProgressDto {
+            done: total,
+            total,
+            label: "Finishing the import".into(),
+        }
+    } else {
+        ProgressDto {
+            done: started.len().saturating_sub(1),
+            total,
+            label: started
+                .last()
+                .map(|s| format!("Importing {}", s.trim()))
+                .unwrap_or_else(|| "Reading the disc".into()),
+        }
+    })
+}
+
+/// Read a front end build's progress from its log. `build` asks cargo for
+/// its progress line (`Building [===>  ] 78/79: crate`), which cargo
+/// redraws with carriage returns; the last one is the current state.
+/// Returns `None` until cargo has printed one.
+fn build_progress(log: &str) -> Option<ProgressDto> {
+    let line = &log[log.rfind("Building [")?..];
+    let line = line.split(['\r', '\n']).next()?;
+    let (counts, names) = line.split_once("] ")?.1.split_once(':').unwrap_or((
+        line.split_once("] ")?.1,
+        "",
+    ));
+    let (done, total) = counts.trim().split_once('/')?;
+    let (done, total) = (done.parse().ok()?, total.parse().ok()?);
+    // cargo lists what is compiling right now, e.g. `wgpu, ssx3-gfx(build)`
+    let current = names.split(',').next().unwrap_or("").trim();
+    Some(ProgressDto {
+        done,
+        total,
+        label: if current.is_empty() {
+            "Compiling the front end".into()
+        } else {
+            format!("Compiling {current}")
+        },
+    })
+}
+
 fn log_tail(path: &Path, lines: usize) -> String {
     let Ok(text) = std::fs::read_to_string(path) else {
         return String::new();
     };
-    let mut out: Vec<&str> = text.lines().rev().take(lines).collect();
+    // cargo's progress line redraws itself with carriage returns: keep only
+    // what a terminal would still show on each line.
+    let mut out: Vec<&str> = text
+        .lines()
+        .map(|l| {
+            l.rsplit('\r')
+                .find(|part| !part.trim().is_empty())
+                .unwrap_or("")
+                .trim_end()
+        })
+        .filter(|l| !l.is_empty())
+        .rev()
+        .take(lines)
+        .collect();
     out.reverse();
     out.join("\n")
 }
@@ -137,6 +222,11 @@ pub fn state(config: &Config) -> TrickyState {
     let log = config.paths.saves.join("tricky.log");
     let iso = config.tricky.iso.clone();
     let iso_note = incomplete_note(&iso).unwrap_or_default();
+    let busy = job_running();
+    let progress = busy
+        .then(|| std::fs::read_to_string(&log).ok())
+        .flatten()
+        .and_then(|text| prepare_progress(&text, events).or_else(|| build_progress(&text)));
     TrickyState {
         engine_ready: engine_binary(config).exists(),
         tricky: TrickyDto {
@@ -152,7 +242,8 @@ pub fn state(config: &Config) -> TrickyState {
             custom_built: custom_binary(config).exists(),
             peak,
             events,
-            busy: job_running(),
+            busy,
+            progress,
             log: log_tail(&log, 4),
         },
     }
@@ -288,7 +379,17 @@ pub fn prepare(config: &Config) -> Result<u32, String> {
 
 pub fn build(config: &Config) -> Result<u32, String> {
     let bin = engine_binary(config);
-    spawn_job(config, &bin, &["plugins", "build"], &[])
+    // Without a terminal cargo prints no progress line; ask for one so the
+    // tab can show how far the build is.
+    spawn_job(
+        config,
+        &bin,
+        &["plugins", "build"],
+        &[
+            ("CARGO_TERM_PROGRESS_WHEN", "always".to_string()),
+            ("CARGO_TERM_PROGRESS_WIDTH", "80".to_string()),
+        ],
+    )
 }
 
 /// Validate a Tricky image before it is saved: the boot serial is the only
@@ -371,4 +472,67 @@ pub async fn tricky_choose_iso() -> Result<TrickyState, String> {
         .await
         .ok_or_else(|| "cancelled".to_string())?;
     tricky_set_iso(picked.path().display().to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const HEAD: &str = "plugin tricky: preparing from /discs/tricky.iso\nPrepared 11 native object-sound banks\n";
+
+    #[test]
+    fn progress_counts_the_course_in_flight_as_not_done() {
+        let log = format!(
+            "{HEAD}Importing Garibaldi / race\n  1 bytes\nImporting Garibaldi / freestyle\n"
+        );
+        assert_eq!(
+            prepare_progress(&log, 19),
+            Some(ProgressDto {
+                done: 1,
+                total: 19,
+                label: "Importing Garibaldi / freestyle".into()
+            })
+        );
+    }
+
+    #[test]
+    fn progress_before_the_first_course_and_after_the_last() {
+        let start = prepare_progress(HEAD, 19).unwrap();
+        assert_eq!((start.done, start.label.as_str()), (0, "Reading the disc"));
+        let end = format!("{HEAD}Importing Alaska / race\nPrepared 19 course/mode archives\n");
+        assert_eq!(prepare_progress(&end, 19).unwrap().done, 19);
+    }
+
+    #[test]
+    fn other_jobs_have_no_course_progress() {
+        assert_eq!(prepare_progress("   Compiling ssx3 v0.1.0\n", 19), None);
+    }
+
+    #[test]
+    fn build_progress_reads_cargos_last_progress_line() {
+        let log = "building ssx3-custom with: ssx3-plugin-tricky\n   Compiling wgpu v31.0.1\n    Building [=>      ] 12/347: wgpu, cpal(build)      \r   Compiling ssx3-gfx v0.1.0\n    Building [===>    ] 78/347: ssx3-gfx              \r";
+        assert_eq!(
+            build_progress(log),
+            Some(ProgressDto {
+                done: 78,
+                total: 347,
+                label: "Compiling ssx3-gfx".into()
+            })
+        );
+        assert_eq!(build_progress("   Compiling wgpu v31.0.1\n"), None);
+    }
+
+    #[test]
+    fn log_tail_shows_what_a_terminal_would() {
+        let dir = std::env::temp_dir().join(format!("s2x3-tail-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("tricky.log");
+        std::fs::write(
+            &path,
+            "   Compiling a v1\n    Building [> ] 1/3: a   \r    Building [=> ] 2/3: b   \r   Compiling b v1\n",
+        )
+        .unwrap();
+        assert_eq!(log_tail(&path, 4), "   Compiling a v1\n   Compiling b v1");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

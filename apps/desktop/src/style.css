@@ -2175,6 +2175,22 @@ details[open] > summary::before {
   color: var(--orange-dark);
 }
 
+.tricky-progress .tricky-busy {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.tricky-progress .build-progress {
+  margin: 6px 0 0;
+}
+
+.build-progress.determinate .build-bar {
+  left: 0;
+  animation: none;
+  background: linear-gradient(90deg, var(--orange), #ffb36b);
+}
+
 .tricky-log {
   margin: 0;
   padding: 8px 10px;

@@ -157,9 +157,22 @@ const mockTricky = {
     peak: "Peak Tricky",
     events: 19,
     busy: false,
+    progress: null,
     log: "",
   },
 };
+// file:///…/index.html?trickybusy previews a running course import
+if (location.search.includes("trickybusy")) {
+  Object.assign(mockTricky.tricky, {
+    prepared: false,
+    custom_built: false,
+    busy: true,
+    progress: location.search.includes("trickybusy=build")
+      ? { done: 78, total: 347, label: "Compiling ssx3-gfx" }
+      : { done: 7, total: 19, label: "Importing Mesablanca / freestyle" },
+    log: "  121894912 bytes; 1592 texture slots; original Tricky sky\nImporting Mesablanca / freestyle",
+  });
+}
 
 function mockInvoke(cmd, args) {  if (cmd === "state") {
     if (location.search.includes("setup")) {
@@ -388,7 +401,11 @@ const TABS = [
     keys: ["SSX3_CATCHUP", "SSX3_FAST_MATH", "SSX3_RENDER", "SSX3_SND", "SSX3_IOP_SIO2", "SSX3_NATIVE_FILES"],
   },
 ];
-let activeTab = localStorage.getItem("settingsTab") || "display";
+// ?tab=<id> opens a tab directly (browser previews against the mock)
+let activeTab =
+  new URLSearchParams(location.search).get("tab") ||
+  localStorage.getItem("settingsTab") ||
+  "display";
 
 function field(f) {
   const row = document.createElement("div");
@@ -623,6 +640,25 @@ async function setTrickyIso(path) {
   }
 }
 
+/* Running job: a filled bar while courses import or the front end compiles
+   (the log counts both), a sweeping bar until a job reports its steps. */
+function trickyProgress(p) {
+  if (!p || !p.total) {
+    return `<div class="tricky-progress">
+      <p class="tricky-busy">Working — the last log line appears below.</p>
+      <div class="build-progress"><span class="build-bar"></span></div>
+    </div>`;
+  }
+  const current = Math.min(p.done + 1, p.total);
+  const pct = Math.round((p.done / p.total) * 100);
+  return `<div class="tricky-progress">
+    <p class="tricky-busy"><span>${escapeHtml(p.label)}</span><b>${current} of ${p.total}</b></p>
+    <div class="build-progress determinate" role="progressbar" aria-valuemin="0" aria-valuemax="${p.total}" aria-valuenow="${p.done}">
+      <span class="build-bar" style="width: ${Math.max(pct, 3)}%"></span>
+    </div>
+  </div>`;
+}
+
 async function renderTricky(el) {
   clearTimeout(trickyPoll);
   el.innerHTML = "";
@@ -678,7 +714,7 @@ async function renderTricky(el) {
       ${step(t.prepared, "Courses", t.prepared ? "prepared from your disc" : "not prepared yet", t.installed && t.iso_ok && !t.prepared && !t.busy ? `<button class="ghost small" data-act="prepare">Prepare</button>` : "")}
       ${step(t.custom_built, "Front end", t.custom_built ? "ssx3-custom built" : "plugin code not built", t.installed && t.prepared && !t.custom_built && !t.busy ? `<button class="ghost small" data-act="build">Build</button>` : "")}
     </ul>
-    ${t.busy ? `<p class="tricky-busy">Working — the last log line appears below.</p>` : ""}
+    ${t.busy ? trickyProgress(t.progress) : ""}
     <pre class="tricky-log">${escapeHtml(t.log || "no job yet")}</pre>
     <p class="tricky-note">Courses come from your own disc. Only the plugin's code is downloaded, never game data.</p>
   `;
