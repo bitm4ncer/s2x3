@@ -174,3 +174,14 @@ gegen `andersfischernielsen/ssx3-decomp` `main` (`c930326`, PR #198):
       entfernen** (`git worktree remove`).
 - [ ] **Lokalen Tool-Patch in `sdump/tools/upscale-textures.py` zur√ºcksetzen**,
       sobald das Engine-Checkout `upstream/main` mit PR #108 gepullt hat.
+
+## Licensing flag (checked 2026-12-12)
+
+- `apps/desktop/src/assets/buttons/*.png` (Medevenx "PlayStation Buttons"
+  sprite crops) are **gitignored** ó correct, they must not ship in the repo.
+- `apps/desktop/src-tauri/assets/glyphs/*.png` carry the SAME Medevenx art
+  (the ring A/B/X/Y and the RB/LB/RT/LT box crops) and ARE committed
+  (`49ef733`, `441a034`). Their license is uncertain: either confirm the
+  permit or regenerate equivalent art in-house before the repo is public.
+  The PS2 slot references (`ps2-slot{1..4}.png`) are crops from the game's
+  own atlas ó also game-derived; review under Hard Rule 3.
