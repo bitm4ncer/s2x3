@@ -260,15 +260,49 @@ async function call(cmd, args) {
   }
 }
 
-/* Button glyphs: "PlayStation Buttons" by Medevenx, cropped sprite art. */
+/* Button glyphs: "PlayStation Buttons" by Medevenx, cropped sprite art.
+   The art is third party and not in the repository, so a checkout without it
+   falls back to the inline shapes below instead of broken images. */
+
+const XBOX_COLORS = { A: "#3fbf5f", B: "#e5484d", X: "#3b82f6", Y: "#f2c744" };
+
+const PS_SHAPES = {
+  triangle: '<path d="M10 3.2 17 16H3z" fill="#3fbf5f" />',
+  circle: '<circle cx="10" cy="10" r="6.6" fill="none" stroke="#e5484d" stroke-width="2.8" />',
+  cross: '<path d="M4.2 4.2 15.8 15.8M15.8 4.2 4.2 15.8" stroke="#5b8fd6" stroke-width="3" />',
+  square: '<rect x="3.6" y="3.6" width="12.8" height="12.8" rx="1.5" fill="none" stroke="#e88bb0" stroke-width="2.8" />',
+};
 
 function glyph(button) {
-  return `<img class="btn-glyph" src="assets/buttons/xbox-${button.toLowerCase()}.png" alt="${button}" />`;
+  return `<img class="btn-glyph" data-glyph="${button}" src="assets/buttons/xbox-${button.toLowerCase()}.png" alt="${button}" />`;
 }
 
 function psGlyph(kind) {
-  return `<img class="ps-glyph" src="assets/buttons/ps2-${kind}.png" alt="" />`;
+  return `<img class="ps-glyph" data-glyph="${kind}" src="assets/buttons/ps2-${kind}.png" alt="" />`;
 }
+
+function inlineGlyph(cls, name) {
+  if (cls === "ps-glyph") {
+    return `<svg class="ps-glyph" viewBox="0 0 20 20" aria-hidden="true">${PS_SHAPES[name] ?? ""}</svg>`;
+  }
+  return `<svg class="btn-glyph" viewBox="0 0 20 20" role="img" aria-label="${name}">
+    <circle cx="10" cy="10" r="8.4" fill="${XBOX_COLORS[name] ?? XBOX_COLORS.A}" />
+    <text x="10" y="14" text-anchor="middle" font-family="Inter, 'Segoe UI', sans-serif"
+      font-size="11" font-weight="800" fill="#fff">${name}</text>
+  </svg>`;
+}
+
+// error events do not bubble, so listen in the capture phase
+document.addEventListener(
+  "error",
+  (e) => {
+    const img = e.target;
+    if (img instanceof HTMLImageElement && img.dataset.glyph) {
+      img.outerHTML = inlineGlyph(img.className, img.dataset.glyph);
+    }
+  },
+  true,
+);
 
 function dpadGlyph() {
   return `<svg width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
