@@ -4,6 +4,7 @@ mod ps2;
 
 pub use ps2::iso_serial;
 pub use ps2::Ps2Rust;
+pub use ps2::SETUP_AND_BUILD;
 
 use s2x3_core::{Config, EngineAdapter};
 

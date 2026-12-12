@@ -10,7 +10,7 @@ use std::os::windows::process::CommandExt;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 use s2x3_core::{Capabilities, Config, EngineAdapter, FieldKind, LaunchConfig, Status};
-use s2x3_engines::by_id;
+use s2x3_engines::{by_id, SETUP_AND_BUILD};
 use serde::Serialize;
 use tauri::Manager;
 
@@ -395,20 +395,40 @@ fn spawn_build(root: &Path, iso: &Path, command: &str) -> Result<u32, String> {
     let pid = child.id();
     // Track the child so the UI can poll whether the install is still running.
     let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let flag = done.clone();
+    let ok = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (flag, success) = (done.clone(), ok.clone());
     std::thread::spawn(move || {
-        let _ = child.wait();
+        let good = child.wait().map(|s| s.success()).unwrap_or(false);
+        success.store(good, std::sync::atomic::Ordering::SeqCst);
         flag.store(true, std::sync::atomic::Ordering::SeqCst);
     });
     *BUILD
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((pid, done));
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((pid, done, ok));
     Ok(pid)
 }
 
-/// Latest spawned install/build: (pid, done flag). One build at a time.
-static BUILD: std::sync::Mutex<Option<(u32, std::sync::Arc<std::sync::atomic::AtomicBool>)>> =
-    std::sync::Mutex::new(None);
+type Flag = std::sync::Arc<std::sync::atomic::AtomicBool>;
+
+/// Latest spawned install/build: (pid, done flag, exit-ok flag). One build
+/// at a time.
+static BUILD: std::sync::Mutex<Option<(u32, Flag, Flag)>> = std::sync::Mutex::new(None);
+
+/// Did the latest finished install/build exit cleanly? False while it runs
+/// and when none was started.
+#[tauri::command]
+fn build_ok() -> Result<bool, String> {
+    let guard = BUILD
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    Ok(match guard.as_ref() {
+        Some((_, done, ok)) => {
+            done.load(std::sync::atomic::Ordering::SeqCst)
+                && ok.load(std::sync::atomic::Ordering::SeqCst)
+        }
+        None => false,
+    })
+}
 
 #[tauri::command]
 fn build_running() -> Result<bool, String> {
@@ -416,7 +436,7 @@ fn build_running() -> Result<bool, String> {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     Ok(match guard.as_ref() {
-        Some((_, done)) => !done.load(std::sync::atomic::Ordering::SeqCst),
+        Some((_, done, _)) => !done.load(std::sync::atomic::Ordering::SeqCst),
         None => false,
     })
 }
@@ -426,13 +446,14 @@ fn bootstrap_engine() -> Result<u32, String> {
     let (mut config, _) = load().map_err(|e| format!("{e:#}"))?;
     let root = ensure_engine_root(&mut config)?;
     let iso = config.paths.iso.clone();
+    // An empty folder gets the clone; an existing checkout is only rebuilt.
     #[cfg(target_os = "windows")]
     let cmd = format!(
-        "if (-not (Test-Path 'tools/setup.py')) {{ git clone --depth 1 {ENGINE_URL} . }}\nif ($LASTEXITCODE -ne 0) {{ exit $LASTEXITCODE }}\npython tools/setup.py\nif ($LASTEXITCODE -ne 0) {{ exit $LASTEXITCODE }}\ncargo build --profile game -p ssx3"
+        "if (-not (Test-Path 'Cargo.toml')) {{ git clone --depth 1 {ENGINE_URL} . }}\nif ($LASTEXITCODE -ne 0) {{ exit $LASTEXITCODE }}\n{SETUP_AND_BUILD}"
     );
     #[cfg(not(target_os = "windows"))]
     let cmd = format!(
-        "set -e; if [ ! -f tools/setup.py ]; then git clone --depth 1 {ENGINE_URL} .; fi; python3 tools/setup.py && cargo build --profile game -p ssx3"
+        "set -e; if [ ! -f Cargo.toml ]; then git clone --depth 1 {ENGINE_URL} .; fi; {SETUP_AND_BUILD}"
     );
     spawn_build(&root, &iso, &cmd)
 }
@@ -442,81 +463,93 @@ fn update_engine() -> Result<u32, String> {
     let (mut config, _) = load().map_err(|e| format!("{e:#}"))?;
     let root = ensure_engine_root(&mut config)?;
     let iso = config.paths.iso.clone();
+    // Fast-forward only: a checkout with local commits or edits that do not
+    // sit on top of upstream stops here with git's message in the log.
     #[cfg(target_os = "windows")]
-    let command = "git pull --ff-only\nif ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\npython tools/setup.py\nif ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\ncargo build --profile game -p ssx3";
+    let command = format!(
+        "git pull --ff-only origin HEAD\nif ($LASTEXITCODE -ne 0) {{ exit $LASTEXITCODE }}\n{SETUP_AND_BUILD}"
+    );
     #[cfg(not(target_os = "windows"))]
-    let command =
-        "set -e; git pull --ff-only; python3 tools/setup.py && cargo build --profile game -p ssx3";
-    spawn_build(&root, &iso, command)
+    let command = format!("set -e; git pull --ff-only origin HEAD; {SETUP_AND_BUILD}");
+    spawn_build(&root, &iso, &command)
 }
 
 #[derive(Serialize)]
 struct UpdateDto {
+    /// The folder is a git checkout (otherwise there is nothing to update).
+    checkout: bool,
     available: bool,
     local: String,
     remote: String,
+    /// Upstream commits the checkout lacks; 0 when unknown or up to date.
+    behind: u32,
     detail: String,
 }
 
-#[tauri::command]
+/// `git -C <root> <args>`, without a console window on Windows.
+fn git(root: &Path, args: &[&str]) -> std::io::Result<std::process::Output> {
+    let mut c = std::process::Command::new("git");
+    #[cfg(target_os = "windows")]
+    c.creation_flags(CREATE_NO_WINDOW);
+    c.arg("-C").arg(root).args(args).output()
+}
+
+fn git_text(root: &Path, args: &[&str]) -> Result<String, String> {
+    let out = git(root, args).map_err(|e| format!("git: {e}"))?;
+    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+/// Compare the checkout with the engine repository's default branch. A
+/// checkout that already contains the remote head (a local branch on top of
+/// upstream) counts as up to date.
+#[tauri::command(async)]
 fn check_engine_update() -> Result<UpdateDto, String> {
     let (config, _) = load().map_err(|e| format!("{e:#}"))?;
     let root = config.engine.root;
-    if !root.join(".git").exists() {
-        return Ok(UpdateDto {
-            available: false,
-            local: String::new(),
-            remote: String::new(),
-            detail: "not a git checkout".into(),
-        });
+    let mut dto = UpdateDto {
+        checkout: root.join(".git").exists(),
+        available: false,
+        local: String::new(),
+        remote: String::new(),
+        behind: 0,
+        detail: "not a git checkout".into(),
+    };
+    if !dto.checkout {
+        return Ok(dto);
     }
-    #[cfg(target_os = "windows")]
-    let mut git_local = {
-        let mut c = std::process::Command::new("git");
-        c.creation_flags(CREATE_NO_WINDOW);
-        c
-    };
-    #[cfg(not(target_os = "windows"))]
-    let mut git_local = std::process::Command::new("git");
-    let local = git_local
-        .args(["-C"])
-        .arg(&root)
-        .args(["rev-parse", "HEAD"])
-        .output()
-        .map_err(|e| format!("git: {e}"))?;
-    #[cfg(target_os = "windows")]
-    let mut git_remote = {
-        let mut c = std::process::Command::new("git");
-        c.creation_flags(CREATE_NO_WINDOW);
-        c
-    };
-    #[cfg(not(target_os = "windows"))]
-    let mut git_remote = std::process::Command::new("git");
-    let remote = git_remote
-        .args(["-C"])
-        .arg(&root)
-        .args(["ls-remote", "origin", "HEAD"])
-        .output()
-        .map_err(|e| format!("git: {e}"))?;
-    let local_s = String::from_utf8_lossy(&local.stdout).trim().to_string();
-    let remote_line = String::from_utf8_lossy(&remote.stdout);
-    let remote_s = remote_line
+    let local = git_text(&root, &["rev-parse", "HEAD"])?;
+    dto.local = local.chars().take(8).collect();
+    let remote = git_text(&root, &["ls-remote", "origin", "HEAD"])?
         .split_whitespace()
         .next()
         .unwrap_or("")
         .to_string();
-    Ok(UpdateDto {
-        available: !remote_s.is_empty() && remote_s != local_s,
-        detail: if remote_s.is_empty() {
-            "cannot reach the repository".into()
-        } else if remote_s == local_s {
-            "up to date".into()
-        } else {
-            "a newer engine commit is available".into()
-        },
-        local: local_s.chars().take(8).collect(),
-        remote: remote_s.chars().take(8).collect(),
-    })
+    if remote.is_empty() {
+        dto.detail = "cannot reach the repository".into();
+        return Ok(dto);
+    }
+    dto.remote = remote.chars().take(8).collect();
+    if remote != local {
+        // Bring the remote head in so the two can be compared locally.
+        let _ = git(&root, &["fetch", "--quiet", "origin", "HEAD"]);
+        let contained = git(&root, &["merge-base", "--is-ancestor", &remote, "HEAD"])
+            .map(|o| o.status.success())
+            .unwrap_or(false);
+        if !contained {
+            dto.available = true;
+            dto.behind = git_text(&root, &["rev-list", "--count", &format!("HEAD..{remote}")])
+                .ok()
+                .and_then(|n| n.parse().ok())
+                .unwrap_or(0);
+        }
+    }
+    dto.detail = match (dto.available, dto.behind) {
+        (false, _) => "up to date".into(),
+        (true, 0) => "a newer engine commit is available".into(),
+        (true, 1) => "1 commit behind".into(),
+        (true, n) => format!("{n} commits behind"),
+    };
+    Ok(dto)
 }
 
 #[tauri::command]
@@ -689,6 +722,7 @@ pub fn run() {
             update_engine,
             check_engine_update,
             build_running,
+            build_ok,
             install_log_tail,
             saves_info,
             export_saves,

@@ -73,6 +73,7 @@ const mockState = {
   log_path: "…/saves/launcher.log",
 };
 
+let mockUpdated = false;
 let mockBuildTicks = 0;
 
 const mockPacks = [
@@ -183,15 +184,18 @@ function mockInvoke(cmd, args) {  if (cmd === "state") {
     }
     return Promise.resolve(structuredClone(mockTricky));
   }
-  if (cmd === "bootstrap_engine" || cmd === "update_engine" || cmd === "install")
+  if (cmd === "bootstrap_engine" || cmd === "update_engine" || cmd === "install") {
+    if (cmd === "update_engine") mockUpdated = true;
+    mockBuildTicks = 0;
     return Promise.resolve(777);
+  }
   if (cmd === "check_engine_update")
-    return Promise.resolve({
-      available: true,
-      local: "321776e",
-      remote: "9f31c20",
-      detail: "a newer engine commit is available",
-    });
+    return Promise.resolve(
+      mockUpdated
+        ? { checkout: true, available: false, local: "9f31c20", remote: "9f31c20", behind: 0, detail: "up to date" }
+        : { checkout: true, available: true, local: "321776e", remote: "9f31c20", behind: 12, detail: "12 commits behind" },
+    );
+  if (cmd === "build_ok") return Promise.resolve(true);
   if (cmd === "build_running") {
     mockBuildTicks += 1;
     return Promise.resolve(mockBuildTicks < 3);
@@ -1185,9 +1189,16 @@ async function setIso(path) {
   }
 }
 
-async function pollBuild() {
+let buildBusy = false;
+
+/* Follow the running install/build. `update` marks an engine update started
+   from the rig: its outcome is reported there and by toast. */
+async function pollBuild({ update = false } = {}) {
+  buildBusy = true;
   $("setup-log").hidden = false;
   $("build-progress").hidden = false;
+  $("rig-update-btn").disabled = true;
+  let lastLine = "";
   const tick = setInterval(async () => {
     try {
       const [text, alive] = await Promise.all([
@@ -1196,19 +1207,40 @@ async function pollBuild() {
       ]);
       $("setup-log").textContent = text || "starting…";
       $("setup-log").scrollTop = $("setup-log").scrollHeight;
+      lastLine = (text || "").trim().split("\n").pop().trim() || lastLine;
+      if (update) {
+        $("rig-update-note").textContent = lastLine || "updating…";
+        $("rig-update-note").title = lastLine;
+      }
       if (!alive) {
         clearInterval(tick);
+        buildBusy = false;
         $("build-progress").hidden = true;
+        $("rig-update-btn").disabled = false;
+        const ok = await call("build_ok");
         await refreshState();
-        if ($("setup").hidden) toast("Engine ready");
-        else toast("Install stopped — check the engine log");
+        if (update) {
+          if (ok) toast("Engine updated");
+          else toast(`Engine update failed: ${lastLine || "see install.log in the saves folder"}`, true);
+          await checkEngineUpdate();
+          if (!ok) {
+            $("rig-update-note").textContent = `update failed: ${lastLine}`;
+            $("rig-update-note").title = lastLine;
+          }
+        } else if (ok) toast("Engine ready");
+        else toast("Install stopped — check the engine log", true);
       }
     } catch (e) {}
   }, 2000);
 }
 
+/* Ask the engine repository whether the checkout is behind and show it in
+   the rig (and in the setup card). Returns the answer, or null on failure. */
 async function checkEngineUpdate() {
-  if (!state || state.binary.state !== "ready" || forcedSetup()) return;
+  if (!state || state.binary.state !== "ready" || forcedSetup()) {
+    $("rig-update").hidden = true;
+    return null;
+  }
   try {
     const u = await call("check_engine_update");
     const btn = $("update-engine");
@@ -1217,7 +1249,34 @@ async function checkEngineUpdate() {
     if (u.available) {
       $("update-note").textContent = `Engine ${u.local} → ${u.remote}: ${u.detail}`;
     }
-  } catch (e) {}
+    $("rig-update").hidden = !u.checkout;
+    const note = u.local ? `${u.local} · ${u.detail}` : u.detail;
+    $("rig-update-note").textContent = note;
+    $("rig-update-note").title = u.available ? `${u.local} → ${u.remote}` : note;
+    $("rig-update-btn").classList.toggle("due", u.available);
+    return u;
+  } catch (e) {
+    return null;
+  }
+}
+
+/* Rig button: check again, then pull and rebuild when the engine moved. */
+async function updateEngineFromRig() {
+  if (buildBusy) return;
+  const btn = $("rig-update-btn");
+  btn.disabled = true;
+  $("rig-update-note").textContent = "checking…";
+  const u = await checkEngineUpdate();
+  btn.disabled = false;
+  if (!u) return toast("Could not check for an engine update", true);
+  if (!u.available) return toast(u.remote ? "Engine is up to date" : `Engine update: ${u.detail}`, !u.remote);
+  try {
+    await call("update_engine");
+  } catch (e) {
+    return; /* toast already shown */
+  }
+  toast(`Updating the engine (${u.detail}); the build takes a few minutes`);
+  pollBuild({ update: true });
 }
 
 function bind() {
@@ -1263,8 +1322,9 @@ function bind() {
   $("update-engine").addEventListener("click", async () => {
     const pid = await call("update_engine");
     toast(`Engine update started (pid ${pid})`);
-    pollBuild();
+    pollBuild({ update: true });
   });
+  $("rig-update-btn").addEventListener("click", updateEngineFromRig);
 
   const drop = $("drop");
   const over = (on) => {

@@ -104,7 +104,7 @@ The app can download and build the engine for you. To do it by hand:
 ```sh
 git clone https://github.com/andersfischernielsen/ssx3-decomp.git ~/Projects/ssx3/ssx3-decomp
 cd ~/Projects/ssx3/ssx3-decomp
-SSX3_ISO="/path/to/SSX 3 (USA).iso" python3 tools/setup.py
+SSX3_ISO="/path/to/SSX 3 (USA).iso" cargo setup
 cargo build --profile game -p ssx3
 ```
 

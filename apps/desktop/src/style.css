@@ -626,6 +626,28 @@ main::-webkit-scrollbar-thumb:hover {
   white-space: nowrap;
 }
 
+/* a rig row with a button on the right (engine build + Update) */
+.rig .rig-action {
+  grid-template-columns: 74px minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+.rig .rig-action .ghost {
+  margin: 0;
+  padding: 5px 12px;
+}
+
+.rig .rig-action .ghost.due {
+  background: var(--orange, #f47a1f);
+  box-shadow: none;
+  color: #fff;
+}
+
+.rig .rig-action .ghost:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 /* capability tags: orange diamonds like the footer markers */
 .caps {
   display: flex;

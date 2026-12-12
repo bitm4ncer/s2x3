@@ -255,6 +255,14 @@ impl Ps2Rust {
     }
 }
 
+/// Shell script (PowerShell on Windows, bash elsewhere) that prepares and
+/// builds the engine in its checkout. Engines before upstream PR #150 ship
+/// `tools/setup.py`; newer ones use the `cargo setup` alias instead.
+#[cfg(target_os = "windows")]
+pub const SETUP_AND_BUILD: &str = "if (Test-Path 'tools/setup.py') { python tools/setup.py } else { cargo setup }\nif ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\ncargo build --profile game -p ssx3";
+#[cfg(not(target_os = "windows"))]
+pub const SETUP_AND_BUILD: &str = "if [ -f tools/setup.py ]; then python3 tools/setup.py; else cargo setup; fi && cargo build --profile game -p ssx3";
+
 impl EngineAdapter for Ps2Rust {
     fn id(&self) -> &'static str {
         ID
@@ -442,9 +450,9 @@ impl EngineAdapter for Ps2Rust {
 
     fn install(&self) -> Result<Child> {
         let root = &self.config.engine.root;
-        if !root.join("tools/setup.py").is_file() {
+        if !root.join("crates/ssx3").is_dir() {
             anyhow::bail!(
-                "{} is not an ssx3-decomp checkout (tools/setup.py missing)",
+                "{} is not an ssx3-decomp checkout (crates/ssx3 missing)",
                 root.display()
             );
         }
@@ -454,10 +462,7 @@ impl EngineAdapter for Ps2Rust {
         let out = std::fs::File::create(&log_path)
             .with_context(|| format!("create {}", log_path.display()))?;
         let err = out.try_clone().context("clone install log")?;
-        #[cfg(target_os = "windows")]
-        let script = "python tools/setup.py\nif ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }\ncargo build --profile game -p ssx3";
-        #[cfg(not(target_os = "windows"))]
-        let script = "python3 tools/setup.py && cargo build --profile game -p ssx3";
+        let script = SETUP_AND_BUILD;
 
         #[cfg(target_os = "windows")]
         let mut cmd = Command::new("powershell");
