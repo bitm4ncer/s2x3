@@ -132,6 +132,42 @@ Hintergrund: `docs/handoff/2026-11-27-textures.md`.
 
 ## Housekeeping
 
+Stand der Engine-Branches auf `bitm4ncer/ssx3-decomp`, geprüft am 2026-12-12
+gegen `andersfischernielsen/ssx3-decomp` `main` (`c930326`, PR #198):
+
+- [ ] **Gemergte Fork-Branches löschen:** `s2x3/menu-fill` (PR #95),
+      `s2x3/hud-edge` (PR #96), `s2x3/upscale-batch` (PR #108); dazu
+      `s2x3/menu-fill-pr` und `pr/all` (keine gemeinsame Historie mit
+      Upstream, vermutlich Altlasten — vor dem Löschen ansehen).
+- [ ] **Offene Fork-Branches rebasen** (alle ca. 160 Commits hinter Upstream):
+      `s2x3/dump-textures` (7 voraus), `s2x3/event-pictures` (10 voraus, baut
+      auf `dump-textures` auf), `s2x3/big-mountain-ambience-traces` (1 voraus,
+      nur Diagnose).
+- [ ] **Fork-`main` ist 160 Commits hinter Upstream**; synchronisieren.
+- [ ] **Linux-Engine-Checkout sichern und aktualisieren.**
+      `~/Projects/ssx3/ssx3-decomp` steht auf `s2x3/stick-tricks` = `321776e`
+      (1152 Commits hinter Upstream) mit uncommitteten Änderungen in fünf
+      Dateien: die Stick-Tricks-Variante mit Air-Gating und ein älterer
+      `SSX3_ASPECT=cover`-Stand. Die Air-Gating-Variante existiert nur dort.
+      Erst committen/pushen, dann auf Upstream ziehen; der alte Stand kennt
+      weder HUD-Edge noch Batch-Upscaler.
+- [ ] **`controller_rect_is_a_photo` wird nie aufgerufen**
+      (`texreplace.rs`, einzige Build-Warnung). `patch_atlas` ersetzt das
+      Controller-Rechteck deshalb auf jedem gematchten Sheet, auch auf den
+      HUD-Varianten, die dort laut Kommentar eigene Art tragen. Gegen einen
+      echten Dump prüfen, dann die Prüfung einhängen oder die Funktion
+      löschen (auf dem Linux-Rechner liegt kein Dump).
+- [ ] **`cargo fmt` fehlt auf dem Linux-Rechner** (`rustup component add
+      rustfmt`); die Format-Prüfung aus `AGENTS.md` läuft dort nicht.
+- [ ] **Button-Art fehlt auf frischen Checkouts.** `xbox-*.png`/`ps2-*.png`
+      sind git-ignoriert (Medevenx); der Launcher fällt dann auf Inline-SVG
+      zurück. Die Dateien zwischen den Rechnern von Hand kopieren.
+- [ ] **`assets/glyphs/ps2-slot{1..4}.png` sind aus dem Spiel geschnittene
+      Sprites** (20×20, Commit `4e53cfc`) und kollidieren mit Hard Rule 1 in
+      `AGENTS.md`. Ersatz: Hashes/Signaturen der vier Slots statt der Bilder
+      einchecken; die Historie bleibt davon unberührt, bis sie bewusst
+      umgeschrieben wird.
+
 - [ ] **Engine-Worktree-Artefakte:** `.cache/diagnostics/*.log` und `plugins/`
       sind untracked; ignorieren oder aufräumen.
 - [ ] **Worktree `C:\Users\konta\Projects\ssx3\upscale-batch` nach dem Merge
