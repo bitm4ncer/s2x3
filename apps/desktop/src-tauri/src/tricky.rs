@@ -25,6 +25,8 @@ pub struct TrickyDto {
     pub iso: String,
     pub serial: String,
     pub iso_ok: bool,
+    /// Why the chosen image cannot be used yet; empty when it is fine.
+    pub iso_note: String,
     pub enabled: bool,
     pub prepared: bool,
     pub custom_built: bool,
@@ -108,6 +110,20 @@ fn log_tail(path: &Path, lines: usize) -> String {
     out.join("\n")
 }
 
+/// A readable reason when the image is shorter than its own volume size:
+/// preparing from a disc that is still being copied fails deep in the
+/// importer with "truncated ISO file".
+fn incomplete_note(iso: &Path) -> Option<String> {
+    let missing = s2x3_engines::iso_missing_bytes(iso)?;
+    let have = std::fs::metadata(iso).map(|m| m.len()).unwrap_or(0);
+    const MB: u64 = 1024 * 1024;
+    Some(format!(
+        "disc image is incomplete: {} of {} MB (still copying or cut off)",
+        have / MB,
+        (have + missing) / MB
+    ))
+}
+
 pub fn state(config: &Config) -> TrickyState {
     let dir = plugin_dir(config);
     let manifest = std::fs::read_to_string(dir.join("plugin.toml")).ok();
@@ -120,6 +136,7 @@ pub fn state(config: &Config) -> TrickyState {
         .unwrap_or(false);
     let log = config.paths.saves.join("tricky.log");
     let iso = config.tricky.iso.clone();
+    let iso_note = incomplete_note(&iso).unwrap_or_default();
     TrickyState {
         engine_ready: engine_binary(config).exists(),
         tricky: TrickyDto {
@@ -128,7 +145,8 @@ pub fn state(config: &Config) -> TrickyState {
             engine_root: config.engine.root.display().to_string(),
             iso: iso.display().to_string(),
             serial: config.tricky.serial.clone(),
-            iso_ok: iso.is_file(),
+            iso_ok: iso.is_file() && iso_note.is_empty(),
+            iso_note,
             enabled: config.tricky.enabled,
             prepared,
             custom_built: custom_binary(config).exists(),
@@ -245,6 +263,9 @@ pub fn install(config: &Config) -> Result<(), String> {
 pub fn prepare(config: &Config) -> Result<u32, String> {
     if config.tricky.iso.as_os_str().is_empty() {
         return Err("choose the SSX Tricky disc image first".into());
+    }
+    if let Some(note) = incomplete_note(&config.tricky.iso) {
+        return Err(format!("{note}; wait for the copy to finish, then prepare again"));
     }
     let disc_dir = config
         .tricky

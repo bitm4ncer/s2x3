@@ -150,6 +150,7 @@ const mockTricky = {
     iso: "/run/media/disc/SSX Tricky (USA).iso",
     serial: "SLUS_203.26",
     iso_ok: true,
+    iso_note: "",
     enabled: true,
     prepared: true,
     custom_built: true,
@@ -673,7 +674,7 @@ async function renderTricky(el) {
     </div>
     <ul class="tricky-steps">
       ${step(t.installed, "Plugin", t.installed ? t.plugin_dir : "not installed", t.installed ? "" : `<button class="ghost small" data-act="install">Install</button>`)}
-      ${step(t.iso_ok, "Disc", t.iso_ok ? t.serial || "SLUS-20326" : "no Tricky image chosen")}
+      ${step(t.iso_ok, "Disc", t.iso_ok ? t.serial || "SLUS-20326" : escapeHtml(t.iso_note || "no Tricky image chosen"))}
       ${step(t.prepared, "Courses", t.prepared ? "prepared from your disc" : "not prepared yet", t.installed && t.iso_ok && !t.prepared && !t.busy ? `<button class="ghost small" data-act="prepare">Prepare</button>` : "")}
       ${step(t.custom_built, "Front end", t.custom_built ? "ssx3-custom built" : "plugin code not built", t.installed && t.prepared && !t.custom_built && !t.busy ? `<button class="ghost small" data-act="build">Build</button>` : "")}
     </ul>

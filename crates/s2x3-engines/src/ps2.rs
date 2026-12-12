@@ -566,6 +566,24 @@ impl EngineAdapter for Ps2Rust {
     }
 }
 
+/// How many bytes an ISO9660 image is short of the volume size its own
+/// header declares: `Some(n)` for a file that is still being copied or was
+/// cut off, `None` when it is complete or is not a readable ISO.
+pub fn iso_missing_bytes(path: &Path) -> Option<u64> {
+    let mut f = std::fs::File::open(path).ok()?;
+    let len = f.metadata().ok()?.len();
+    let mut pvd = [0u8; 2048];
+    f.seek(SeekFrom::Start(16 * 2048)).ok()?;
+    f.read_exact(&mut pvd).ok()?;
+    if pvd[0] != 1 || &pvd[1..6] != b"CD001" {
+        return None;
+    }
+    let blocks = u32::from_le_bytes(pvd[80..84].try_into().ok()?) as u64;
+    let block_size = u16::from_le_bytes(pvd[128..130].try_into().ok()?) as u64;
+    let missing = (blocks * block_size).saturating_sub(len);
+    (missing > 0).then_some(missing)
+}
+
 /// Read the boot serial from the ISO's first sectors: `SYSTEM.CNF` is one of
 /// the first files, so a small scan finds `BOOT2=cdrom0:\\SLUS_207.72;1`.
 pub fn iso_serial(path: &Path) -> Option<String> {
