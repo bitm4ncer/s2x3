@@ -23,6 +23,28 @@ Kurz gehalten: was bewusst liegen bleibt, mit Grund und nächstem Schritt.
   Fork-Branch `s2x3/ui-palette` und in `sdump/plugins/tricky`. Nächster Schritt:
   eigenen Fork veröffentlichen und `TRICKY_REPO`/`TRICKY_PIN` darauf zeigen.
 
+## Musik / BIG Mountain Ambience
+
+- **Report „im Rennen keine Musik" ist im HEAD `c91b43f` nicht reproduziert.**
+  FE-Weg (Modus 2 -> Rennen) und In-Game-Pause-Weg starten `Peak1Amb`
+  nachweislich (MPF + Loop-Bank + 75 Stream-Reads, hörbar auch mit SFX = 0).
+  Offen: Peak/Event des Spielers und ob es mit dem aktuellen Build noch
+  auftritt (`docs/upstream/2026-12-12-big-mountain-ambience.md`).
+- **Verdacht `PkTrans`-Lücke.** `InGameInit` startet die Musik nur bei
+  `mSongPlaying == 0 || tag != PkTrans`; bei unverändertem Modus 2 ist
+  `SetRadioMode` ein No-Op. Läuft beim Rennstart noch `pktrans`, bleibt es
+  still. Test: Freeride, Peak-Wechsel, dann Event starten.
+- **Ambience-Stream öffnet im Pause-Menü erst beim Fortsetzen** (keine
+  `PeakN_Strm`-Reads während der Pause). Prüfen, ob der Audio-Update-Zustand
+  der Pause das so vorsieht oder ob dort ein Stream verloren geht.
+- **FE-Auswahl ist keine Vorschau** (nur BE-Reward-Interface + DJ aus). Für den
+  Launcher/Support dokumentieren, damit „falsche Musik im Menü" nicht als Bug
+  gemeldet wird.
+- **Diagnose-Traces liegen nur lokal** (`SSX3_TRACE_MUSIC`,
+  `SSX3_FORCE_RADIO_MODE`, `SSX3_FORCE_FE_RADIO_MODE`) auf Branch
+  `s2x3/big-mountain-ambience-traces`; vor einem Upstream-PR revertieren und
+  nur den minimalen Fix auf `s2x3/<slug>` stellen.
+
 ## Engine (Upstream-Notizen vorhanden)
 
 - `SSX3_PLUGIN_DIR` auf den Standardordner findet Plugins doppelt
