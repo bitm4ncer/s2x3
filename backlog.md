@@ -135,22 +135,22 @@ Hintergrund: `docs/handoff/2026-11-27-textures.md`.
 Stand der Engine-Branches auf `bitm4ncer/ssx3-decomp`, geprüft am 2026-12-12
 gegen `andersfischernielsen/ssx3-decomp` `main` (`c930326`, PR #198):
 
-- [ ] **Gemergte Fork-Branches löschen:** `s2x3/menu-fill` (PR #95),
-      `s2x3/hud-edge` (PR #96), `s2x3/upscale-batch` (PR #108); dazu
-      `s2x3/menu-fill-pr` und `pr/all` (keine gemeinsame Historie mit
-      Upstream, vermutlich Altlasten — vor dem Löschen ansehen).
+- [x] **Gemergte Fork-Branches gelöscht** (2026-12-12): `s2x3/menu-fill`
+      (PR #95), `s2x3/hud-edge` (PR #96), `s2x3/upscale-batch` (PR #108).
+- [ ] **Altlasten `s2x3/menu-fill-pr` und `pr/all` ansehen und löschen**
+      (keine gemeinsame Historie mit Upstream).
 - [ ] **Offene Fork-Branches rebasen** (alle ca. 160 Commits hinter Upstream):
       `s2x3/dump-textures` (7 voraus), `s2x3/event-pictures` (10 voraus, baut
       auf `dump-textures` auf), `s2x3/big-mountain-ambience-traces` (1 voraus,
       nur Diagnose).
 - [ ] **Fork-`main` ist 160 Commits hinter Upstream**; synchronisieren.
-- [ ] **Linux-Engine-Checkout sichern und aktualisieren.**
-      `~/Projects/ssx3/ssx3-decomp` steht auf `s2x3/stick-tricks` = `321776e`
-      (1152 Commits hinter Upstream) mit uncommitteten Änderungen in fünf
-      Dateien: die Stick-Tricks-Variante mit Air-Gating und ein älterer
-      `SSX3_ASPECT=cover`-Stand. Die Air-Gating-Variante existiert nur dort.
-      Erst committen/pushen, dann auf Upstream ziehen; der alte Stand kennt
-      weder HUD-Edge noch Batch-Upscaler.
+- [x] **Linux-Stick-Tricks gesichert** (2026-12-12): WIP-Commit `19fa833`
+      auf `bitm4ncer/ssx3-decomp` `s2x3/stick-tricks` (Air-Gating plus ein
+      älterer `SSX3_ASPECT=cover`-Stand, Basis `321776e`).
+- [ ] **Linux-Engine-Checkout aktualisieren.** `~/Projects/ssx3/ssx3-decomp`
+      ist 1152 Commits hinter Upstream und kennt weder HUD-Edge noch
+      Batch-Upscaler. `s2x3/stick-tricks` auf Upstream rebasen, dabei den
+      Cover-Teil verwerfen (ersetzt durch PR #95), dann neu bauen.
 - [ ] **`controller_rect_is_a_photo` wird nie aufgerufen**
       (`texreplace.rs`, einzige Build-Warnung). `patch_atlas` ersetzt das
       Controller-Rechteck deshalb auf jedem gematchten Sheet, auch auf den
