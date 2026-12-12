@@ -1,4 +1,4 @@
-/target
+﻿/target
 /saves
 *.log
 node_modules/
@@ -10,7 +10,6 @@ apps/desktop/src/fonts/*.ttf
 # the bundled display face is OFL and part of the source
 !apps/desktop/src/fonts/Tomorrow-BlackItalic.ttf
 # premium button art (third party, do not redistribute)
-apps/desktop/src/assets/buttons/*.png
 
 .design/*~lock~
 
