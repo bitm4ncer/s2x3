@@ -56,7 +56,7 @@ you can have both.
 | Play | Yes | Yes, plus windowed, fullscreen and safe-mode starts, `--play` |
 | Settings | In the game (F10) | Every engine option, presets, reset per field |
 | Memory cards | The engine's one card | Profiles, export and import, automatic backups |
-| Texture packs | No | Import, order, Xbox prompts, HD upscale |
+| Texture packs | No | Import, order, Xbox prompts, HD upscale (work in progress) |
 | SSX Tricky courses | No | Download, prepare from your disc, build |
 | Session | No | Stop, play time, crash notice, diagnostics |
 | Systems | Windows, Linux, macOS | Linux, Windows |
@@ -68,7 +68,7 @@ you can have both.
 | ![Graphics settings with presets](docs/assets/launcher-graphics.png) | ![Controls and button prompts](docs/assets/launcher-controls.png) |
 | Graphics: presets, a reset per option | Controls: button prompts, trick spin on a stick |
 | ![Texture packs and HD upscale](docs/assets/launcher-textures.png) | ![SSX Tricky courses](docs/assets/launcher-tricky.png) |
-| Textures: disc dump, packs, HD upscale | SSX Tricky courses from your own disc |
+| Textures: disc dump, packs, HD upscale (work in progress) | SSX Tricky courses from your own disc |
 
 The screenshots show the launcher with sample data.
 
@@ -98,7 +98,7 @@ engine's own config file and merged with changes made in the in-game overlay
 | **Display** | Game rate (60 to 240 Hz), menu aspect (fill, stock 4:3, dynamic), race HUD (fill, 16:9, stock), fullscreen, skip intro movies, host clock |
 | **Graphics** | Presets (Original, Enhanced, Performance), internal resolution, render size, render resolution, field of view, anisotropic filtering, texture sharpness, anti-aliasing (FXAA), ambient occlusion (fast, full), bloom (original, modern, off), real-time lighting, snow sparkle |
 | **Controls** | Button prompts (PlayStation 2 or Xbox), second controller, trick spin controls (cross pad, left stick or right stick) |
-| **Textures** | Texture packs, Xbox button patch, HD upscale (see below) |
+| **Textures** | Texture packs, Xbox button patch, HD upscale (work in progress, see below) |
 | **Tricky** | SSX Tricky courses as a plugin (see below) |
 | **Advanced** | Keep speed when slow, fast math, renderer, sound, pads and memory card, game files; launch options: programs to start the game through (`gamemoderun`, `mangohud`, ...) and extra environment |
 
@@ -117,7 +117,7 @@ reset button.
 - **Offline extraction**: reads every texture sheet from your disc into a local dump without starting the game; each game session adds the textures only seen at runtime.
 - **Texture packs**: import a pack from a zip or a folder, switch packs on and off, remove them. Enabled packs are merged into one active set for the engine (hard links, so no second copy on disk); when two packs replace the same texture, the arrows set which one wins.
 - **Xbox prompts in the game**: with Xbox prompts selected, the launcher patches the sheets that carry the PlayStation face buttons, shoulder buttons and controller drawing, as a generated pack.
-- **HD upscale**: upscales the dump into an HD pack with Real-ESRGAN (needs a Vulkan GPU), with streamed progress, retry and Cancel. Closing the launcher ends a running job.
+- **HD upscale (work in progress)**: upscales the dump into an HD pack with Real-ESRGAN (needs a Vulkan GPU), with streamed progress, retry and Cancel. Closing the launcher ends a running job. It runs, but a full pass over the whole dump and the result in the game have not been tested properly yet; treat it as experimental.
 
 ### SSX Tricky courses
 
@@ -235,7 +235,7 @@ released; macOS is planned.
 - Detection, settings, presets, launch, session state, engine log, diagnostics
 - Engine download, build, update and previous-build swap from the app
 - Memory card profiles, export and import, automatic backups
-- Texture packs, the generated Xbox prompt pack and the HD upscale
+- Texture packs and the generated Xbox prompt pack
 - SSX Tricky courses: download, prepare from your disc, build the front end
 
 ### Depends on the engine build
@@ -257,7 +257,7 @@ report a readable error.
 
 ### Known issues
 
-- Parts of the upscale show no fine-grained progress (the tool reports per chunk).
+- The HD upscale is work in progress: not tested end to end, and parts of it show no fine-grained progress (the tool reports per chunk).
 - The new session, setup and job handling is tested on Linux; the Windows paths (process tree kill, PowerShell tool probe) are written but untested.
 - Some sheets with PlayStation prompts are not matched by the Xbox patch yet.
 - With the Tricky courses on, "Peak Tricky" shows up in the career's Transport menu on top of "All Mountain" (engine, fix in PR #209), and its logo has the wrong colours (plugin, fix in PR #2). Until both are merged, switch the courses off for career play.
