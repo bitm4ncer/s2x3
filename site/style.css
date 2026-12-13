@@ -1434,6 +1434,14 @@ code {
   color: var(--cyan);
 }
 
+.status-copy a {
+  color: var(--cyan);
+}
+
+.status-copy a:hover {
+  color: #fff;
+}
+
 .credits-panel a:hover {
   color: #fff;
 }

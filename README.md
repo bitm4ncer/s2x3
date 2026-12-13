@@ -12,6 +12,12 @@
 </p>
 
 <p align="center">
+  <a href="https://bitm4ncer.github.io/s2x3/"><strong>bitm4ncer.github.io/s2x3</strong></a>
+  &nbsp;·&nbsp; <a href="https://github.com/bitm4ncer/s2x3/releases/latest">Download</a>
+  &nbsp;·&nbsp; <a href="ROADMAP.md">Roadmap</a>
+</p>
+
+<p align="center">
   <a href="LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-blue"></a>
   <a href="https://github.com/bitm4ncer/s2x3/releases/latest"><img alt="Linux alpha" src="https://img.shields.io/badge/Linux-alpha-f26a1b?logo=linux&amp;logoColor=white"></a>
   <a href="https://github.com/bitm4ncer/s2x3/releases/latest"><img alt="Windows alpha" src="https://img.shields.io/badge/Windows-alpha-f26a1b?logo=windows&amp;logoColor=white"></a>
