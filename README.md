@@ -57,6 +57,15 @@ you can have both.
 
 ![s2X3 launcher](docs/assets/launcher.png)
 
+| | |
+| --- | --- |
+| ![Graphics settings with presets](docs/assets/launcher-graphics.png) | ![Controls and button prompts](docs/assets/launcher-controls.png) |
+| Graphics: presets, a reset per option | Controls: button prompts, trick spin on a stick |
+| ![Texture packs and HD upscale](docs/assets/launcher-textures.png) | ![SSX Tricky courses](docs/assets/launcher-tricky.png) |
+| Textures: disc dump, packs, HD upscale | SSX Tricky courses from your own disc |
+
+The screenshots show the launcher with sample data.
+
 [**Website and screenshots →**](https://bitm4ncer.github.io/s2x3/)
 
 ## Features
