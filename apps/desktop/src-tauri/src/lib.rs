@@ -1,18 +1,23 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-#[cfg(target_os = "windows")]
-use std::os::windows::process::CommandExt;
-
-/// `CREATE_NO_WINDOW`: keeps helper processes (powershell, git, cmd) from
-/// flashing a console window when the launcher runs as a GUI app.
-#[cfg(target_os = "windows")]
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-
-use s2x3_core::{Capabilities, Config, EngineAdapter, FieldKind, LaunchConfig, Status};
-use s2x3_engines::{by_id, SETUP_AND_BUILD};
+use s2x3_core::{Capabilities, Config, EngineAdapter, FieldKind, Status};
+use s2x3_engines::by_id;
 use serde::Serialize;
 use tauri::Manager;
+
+mod cards;
+mod game;
+mod joblog;
+mod setup;
+mod texreplace;
+mod textures;
+mod tricky;
+
+/// An error as the UI shows it: the whole context chain in one line.
+pub(crate) fn err(e: impl std::fmt::Display) -> String {
+    format!("{e:#}")
+}
 
 #[derive(Serialize)]
 struct FieldDto {
@@ -20,11 +25,19 @@ struct FieldDto {
     label: String,
     help: String,
     kind: String,
+    group: String,
     choices: Vec<String>,
     choice_labels: Vec<String>,
-    min: Option<i64>,
-    max: Option<i64>,
+    min: Option<f64>,
+    max: Option<f64>,
     default: String,
+}
+
+#[derive(Serialize)]
+struct PresetDto {
+    id: String,
+    label: String,
+    help: String,
 }
 
 #[derive(Serialize)]
@@ -45,8 +58,16 @@ struct CapsDto {
 }
 
 #[derive(Serialize)]
+struct LaunchDto {
+    wrapper: String,
+    /// `KEY=VALUE` lines.
+    env: String,
+}
+
+#[derive(Serialize)]
 struct StateDto {
     version: String,
+    platform: String,
     config_path: String,
     engine_id: String,
     engine_name: String,
@@ -58,19 +79,28 @@ struct StateDto {
     notes: Vec<String>,
     capabilities: CapsDto,
     schema: Vec<FieldDto>,
+    presets: Vec<PresetDto>,
+    /// Other ways to start one session (the Play button's menu).
+    variants: Vec<PresetDto>,
     values: BTreeMap<String, String>,
     buttons: String,
     texreplace: String,
     texreplace_present: bool,
     log_path: String,
+    launch: LaunchDto,
+    game: game::GameDto,
 }
 
 pub(crate) fn load() -> anyhow::Result<(Config, Box<dyn EngineAdapter>)> {
     let mut config = Config::load()?.resolved();
-    // One-time migration from the pre-pack texreplace mechanism; saves when
-    // it changed something.
-    if s2x3_core::textures::migrate_legacy(&mut config).unwrap_or(false) {
-        let _ = config.save();
+    // One-time migration from the pre-pack texreplace mechanism: tried once
+    // per run until it has happened.
+    static TRIED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    if !config.textures.legacy_migrated && !TRIED.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        config = Config::update(|c| {
+            let _ = s2x3_core::textures::migrate_legacy(c);
+            Ok(c.clone())
+        })?;
     }
     let engine = by_id(&config)?;
     Ok((config, engine))
@@ -107,48 +137,40 @@ fn fields(engine: &dyn EngineAdapter) -> Vec<FieldDto> {
         .iter()
         .map(|f| {
             let (kind, choices, min, max) = match f.kind {
-                FieldKind::Bool => ("bool".to_string(), vec![], None, None),
+                FieldKind::Bool => ("bool", vec![], None, None),
                 FieldKind::Integer { min, max } => {
-                    ("int".to_string(), vec![], Some(min), Some(max))
+                    ("int", vec![], Some(min as f64), Some(max as f64))
                 }
                 FieldKind::Choice(c) => (
-                    "choice".to_string(),
+                    "choice",
                     c.iter().map(|s| s.to_string()).collect(),
                     None,
                     None,
                 ),
-                FieldKind::Text => ("text".to_string(), vec![], None, None),
+                FieldKind::Decimal { min, max } => ("decimal", vec![], Some(min), Some(max)),
+                FieldKind::Size => ("size", vec![], None, None),
+                FieldKind::Text => ("text", vec![], None, None),
             };
-            let labels: Option<&[&str]> = match f.key {
-                "SSX3_STICK_TRICKS" => Some(&["Cross Pad (default)", "Left Stick", "Right Stick"]),
-                "SSX3_RESOLUTION" => Some(&["100%", "75%", "50%"]),
-                "SSX3_LOD_BIAS" => Some(&["Soft", "Standard", "Sharp", "Sharper"]),
-                "SSX3_CATCHUP" => Some(&["On", "Off"]),
-                "SSX3_RENDER" => Some(&["Native (wgpu)", "Emulated GS"]),
-                "SSX3_SND" => Some(&["Native mixer", "Emulated IOP"]),
-                "SSX3_IOP_SIO2" => Some(&["Native", "Emulated IOP"]),
-                "SSX3_NATIVE_FILES" => Some(&["Native", "Emulated CD"]),
-                _ => None,
+            let choice_labels = if f.choice_labels.len() == choices.len() {
+                f.choice_labels.iter().map(|s| s.to_string()).collect()
+            } else {
+                choices
+                    .iter()
+                    .map(|c| {
+                        if c.is_empty() {
+                            "Auto".to_string()
+                        } else {
+                            c.clone()
+                        }
+                    })
+                    .collect()
             };
-            let choice_labels = labels
-                .map(|l| l.iter().map(|s| s.to_string()).collect())
-                .unwrap_or_else(|| {
-                    choices
-                        .iter()
-                        .map(|c| {
-                            if c.is_empty() {
-                                "Auto".to_string()
-                            } else {
-                                c.clone()
-                            }
-                        })
-                        .collect()
-                });
             FieldDto {
                 key: f.key.to_string(),
                 label: f.label.to_string(),
                 help: f.help.to_string(),
-                kind,
+                kind: kind.to_string(),
+                group: f.group.to_string(),
                 choices,
                 choice_labels,
                 min,
@@ -159,11 +181,23 @@ fn fields(engine: &dyn EngineAdapter) -> Vec<FieldDto> {
         .collect()
 }
 
+fn preset_dtos(presets: &[s2x3_core::Preset]) -> Vec<PresetDto> {
+    presets
+        .iter()
+        .map(|p| PresetDto {
+            id: p.id.into(),
+            label: p.label.into(),
+            help: p.help.into(),
+        })
+        .collect()
+}
+
 fn state_dto(config: &Config, engine: &dyn EngineAdapter) -> StateDto {
     let d = engine.detect();
     let log_path = config.paths.saves.join("launcher.log");
     StateDto {
         version: env!("CARGO_PKG_VERSION").into(),
+        platform: std::env::consts::OS.into(),
         config_path: s2x3_core::config_path().display().to_string(),
         engine_id: engine.id().into(),
         engine_name: engine.name().into(),
@@ -175,18 +209,36 @@ fn state_dto(config: &Config, engine: &dyn EngineAdapter) -> StateDto {
         notes: d.notes,
         capabilities: caps(&engine.capabilities()),
         schema: fields(engine),
+        presets: preset_dtos(engine.presets()),
+        variants: preset_dtos(engine.launch_variants()),
         values: engine.read_settings().unwrap_or_default(),
         buttons: config.ui.buttons.clone(),
         texreplace: config.paths.texreplace.display().to_string(),
         texreplace_present: config.paths.texreplace.is_dir(),
         log_path: log_path.display().to_string(),
+        launch: LaunchDto {
+            wrapper: config.launch.wrapper.clone(),
+            env: config
+                .launch
+                .env
+                .iter()
+                .map(|(k, v)| format!("{k}={v}"))
+                .collect::<Vec<_>>()
+                .join("\n"),
+        },
+        game: game::status(config),
     }
 }
 
-#[tauri::command]
-fn state() -> Result<StateDto, String> {
-    let (config, engine) = load().map_err(|e| format!("{e:#}"))?;
+/// The state as it is now, after a change went through.
+fn fresh_state() -> Result<StateDto, String> {
+    let (config, engine) = load().map_err(err)?;
     Ok(state_dto(&config, engine.as_ref()))
+}
+
+#[tauri::command(async)]
+fn state() -> Result<StateDto, String> {
+    fresh_state()
 }
 
 fn validate(engine: &dyn EngineAdapter, values: &BTreeMap<String, String>) -> anyhow::Result<()> {
@@ -194,38 +246,57 @@ fn validate(engine: &dyn EngineAdapter, values: &BTreeMap<String, String>) -> an
         let Some(field) = engine.settings_schema().iter().find(|f| f.key == key) else {
             anyhow::bail!("unknown setting `{key}`");
         };
-        let ok = match field.kind {
-            FieldKind::Bool => matches!(value.as_str(), "0" | "1" | ""),
-            FieldKind::Integer { min, max } => value
-                .parse::<i64>()
-                .map(|v| v >= min && v <= max)
-                .unwrap_or(false),
-            FieldKind::Choice(choices) => choices.contains(&value.as_str()),
-            FieldKind::Text => true,
-        };
-        if !ok {
-            anyhow::bail!("invalid value `{value}` for {key}");
+        if !field.accepts(value) {
+            anyhow::bail!("invalid value `{value}` for {}", field.label);
         }
     }
     Ok(())
 }
 
-#[tauri::command]
-fn save_settings(values: BTreeMap<String, String>) -> Result<StateDto, String> {
-    let (mut config, engine) = load().map_err(|e| format!("{e:#}"))?;
-    validate(engine.as_ref(), &values).map_err(|e| format!("{e:#}"))?;
-    engine
-        .write_settings(&values)
-        .map_err(|e| format!("{e:#}"))?;
-    config.settings = values;
-    config.save().map_err(|e| format!("{e:#}"))?;
-    Ok(state_dto(&config, engine.as_ref()))
+/// Store `values` on top of what is saved: the keys given change, every
+/// other setting stays (the UI sends one tab at a time). An empty value
+/// unsets the key.
+fn apply_settings(values: &BTreeMap<String, String>) -> Result<StateDto, String> {
+    let (_, engine) = load().map_err(err)?;
+    validate(engine.as_ref(), values).map_err(err)?;
+    engine.write_settings(values).map_err(err)?;
+    Config::update(|config| {
+        for (key, value) in values {
+            if value.is_empty() {
+                config.settings.remove(key);
+            } else {
+                config.settings.insert(key.clone(), value.clone());
+            }
+        }
+        Ok(())
+    })
+    .map_err(err)?;
+    fresh_state()
 }
 
-#[tauri::command]
-fn set_paths(engine_root: String, iso: String, saves: String) -> Result<StateDto, String> {
-    let (mut config, _) = load().map_err(|e| format!("{e:#}"))?;
+#[tauri::command(async)]
+fn save_settings(values: BTreeMap<String, String>) -> Result<StateDto, String> {
+    apply_settings(&values)
+}
 
+#[tauri::command(async)]
+fn apply_preset(id: String) -> Result<StateDto, String> {
+    let (_, engine) = load().map_err(err)?;
+    let preset = engine
+        .presets()
+        .iter()
+        .find(|p| p.id == id)
+        .ok_or_else(|| format!("unknown preset `{id}`"))?;
+    let values = preset
+        .values
+        .iter()
+        .map(|(k, v)| (k.to_string(), v.to_string()))
+        .collect();
+    apply_settings(&values)
+}
+
+#[tauri::command(async)]
+fn set_paths(engine_root: String, iso: String, saves: String) -> Result<StateDto, String> {
     let root = PathBuf::from(&engine_root);
     if !root.is_dir() {
         return Err(format!("engine folder not found: {}", root.display()));
@@ -237,54 +308,37 @@ fn set_paths(engine_root: String, iso: String, saves: String) -> Result<StateDto
     let saves_path = PathBuf::from(&saves);
     std::fs::create_dir_all(&saves_path)
         .map_err(|e| format!("cannot create {}: {e}", saves_path.display()))?;
-
-    config.engine.root = root;
-    config.paths.iso = iso_path;
-    config.paths.saves = saves_path;
-    config.save().map_err(|e| format!("{e:#}"))?;
-    let (config, engine) = load().map_err(|e| format!("{e:#}"))?;
-    Ok(state_dto(&config, engine.as_ref()))
+    Config::update(|config| {
+        config.engine.root = root;
+        config.paths.iso = iso_path;
+        config.paths.saves = saves_path;
+        Ok(())
+    })
+    .map_err(err)?;
+    fresh_state()
 }
 
-const ENGINE_URL: &str = "https://github.com/andersfischernielsen/ssx3-decomp.git";
-
-/// The default config leaves `engine.root` empty, and `Command::current_dir("")`
-/// fails on Windows with os error 123 ("volume label syntax is incorrect").
-/// Resolve an empty root to a real folder next to the config and persist it.
-fn ensure_engine_root(config: &mut Config) -> Result<PathBuf, String> {
-    if !config.engine.root.as_os_str().is_empty() {
-        return Ok(config.engine.root.clone());
-    }
-    let root = s2x3_core::config_path()
-        .parent()
-        .map(|p| p.join("engine"))
-        .unwrap_or_else(|| PathBuf::from("engine"));
-    std::fs::create_dir_all(&root).map_err(|e| format!("create {}: {e}", root.display()))?;
-    config.engine.root = root.clone();
-    config.save().map_err(|e| format!("{e:#}"))?;
-    Ok(root)
-}
-
-#[tauri::command]
+#[tauri::command(async)]
 fn set_buttons(value: String) -> Result<StateDto, String> {
     if !matches!(value.as_str(), "ps2" | "xbox") {
         return Err("button set must be ps2 or xbox".into());
     }
-    let (mut config, _) = load().map_err(|e| format!("{e:#}"))?;
-    config.ui.buttons = value;
-    // Re-picking Xbox prompts allows the xbox-buttons pack to be generated
-    // again (the latch exists so a deliberate removal is not undone).
-    if config.ui.buttons == "xbox" {
-        config.textures.generated_xbox = false;
-    }
-    config.save().map_err(|e| format!("{e:#}"))?;
-    let (config, engine) = load().map_err(|e| format!("{e:#}"))?;
-    Ok(state_dto(&config, engine.as_ref()))
+    Config::update(|config| {
+        // Re-picking Xbox prompts allows the xbox-buttons pack to be
+        // generated again (the latch exists so a deliberate removal is not
+        // undone).
+        if value == "xbox" {
+            config.textures.generated_xbox = false;
+        }
+        config.ui.buttons = value;
+        Ok(())
+    })
+    .map_err(err)?;
+    fresh_state()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn set_iso(iso: String) -> Result<StateDto, String> {
-    let (mut config, _engine) = load().map_err(|e| format!("{e:#}"))?;
     let path = PathBuf::from(&iso);
     if !path.is_file() {
         return Err(format!("disc image not found: {}", path.display()));
@@ -297,32 +351,12 @@ fn set_iso(iso: String) -> Result<StateDto, String> {
     if !matches!(ext.as_str(), "iso" | "bin" | "img") {
         return Err("pick an .iso, .bin or .img disc image".into());
     }
-    config.paths.iso = path;
-    config.save().map_err(|e| format!("{e:#}"))?;
-    let (config, engine) = load().map_err(|e| format!("{e:#}"))?;
-    Ok(state_dto(&config, engine.as_ref()))
-}
-
-#[tauri::command]
-fn open_url(url: String) -> Result<(), String> {
-    if !(url.starts_with("https://") || url.starts_with("http://")) {
-        return Err("only http and https links".into());
-    }
-    #[cfg(target_os = "linux")]
-    let mut cmd = std::process::Command::new("xdg-open");
-    #[cfg(target_os = "macos")]
-    let mut cmd = std::process::Command::new("open");
-    #[cfg(target_os = "windows")]
-    let mut cmd = {
-        let mut c = std::process::Command::new("cmd");
-        c.args(["/C", "start", ""]);
-        c.creation_flags(CREATE_NO_WINDOW);
-        c
-    };
-    cmd.arg(url)
-        .spawn()
-        .map(|_| ())
-        .map_err(|e| format!("open browser: {e}"))
+    Config::update(|config| {
+        config.paths.iso = path;
+        Ok(())
+    })
+    .map_err(err)?;
+    fresh_state()
 }
 
 #[tauri::command]
@@ -337,238 +371,149 @@ async fn choose_iso() -> Result<StateDto, String> {
     set_iso(picked.path().display().to_string())
 }
 
+/// Pick a folder (engine, saves) and hand its path back; the UI puts it in
+/// the field and "Apply paths" stores it.
 #[tauri::command]
-fn set_engine_root(root: String) -> Result<StateDto, String> {
-    let (mut config, _engine) = load().map_err(|e| format!("{e:#}"))?;
-    let path = PathBuf::from(&root);
-    if !path.is_dir() {
-        return Err(format!("folder not found: {}", path.display()));
+async fn pick_folder(start: Option<String>) -> Result<String, String> {
+    let mut dialog = rfd::AsyncFileDialog::new();
+    if let Some(dir) = start.map(PathBuf::from).filter(|p| p.is_dir()) {
+        dialog = dialog.set_directory(dir);
     }
-    config.engine.root = path;
-    config.save().map_err(|e| format!("{e:#}"))?;
-    let (config, engine) = load().map_err(|e| format!("{e:#}"))?;
-    Ok(state_dto(&config, engine.as_ref()))
+    let picked = dialog
+        .pick_folder()
+        .await
+        .ok_or_else(|| "cancelled".to_string())?;
+    Ok(picked.path().display().to_string())
 }
 
-fn shell_command(command: &str) -> std::process::Command {
-    #[cfg(target_os = "windows")]
-    {
-        let mut cmd = std::process::Command::new("powershell");
-        cmd.args([
-            "-NoProfile",
-            "-ExecutionPolicy",
-            "Bypass",
-            "-Command",
-            command,
-        ]);
-        cmd.creation_flags(CREATE_NO_WINDOW);
-        cmd
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        let mut cmd = std::process::Command::new("bash");
-        cmd.args(["-lc", command]);
-        cmd
-    }
-}
-
-fn spawn_build(root: &Path, iso: &Path, command: &str) -> Result<u32, String> {
-    std::fs::create_dir_all(root).map_err(|e| format!("create {}: {e}", root.display()))?;
-    let log = s2x3_core::Config::load()
-        .map_err(|e| format!("{e:#}"))?
-        .resolved()
-        .paths
-        .saves
-        .join("install.log");
-    if let Some(dir) = log.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    let out = std::fs::File::create(&log).map_err(|e| format!("create {}: {e}", log.display()))?;
-    let err = out.try_clone().map_err(|e| format!("{e}"))?;
-    let mut child = shell_command(command)
-        .current_dir(root)
-        .env("SSX3_ISO", iso)
-        .stdout(out)
-        .stderr(err)
-        .spawn()
-        .map_err(|e| format!("start build: {e}"))?;
-    let pid = child.id();
-    // Track the child so the UI can poll whether the install is still running.
-    let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let ok = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let (flag, success) = (done.clone(), ok.clone());
-    std::thread::spawn(move || {
-        let good = child.wait().map(|s| s.success()).unwrap_or(false);
-        success.store(good, std::sync::atomic::Ordering::SeqCst);
-        flag.store(true, std::sync::atomic::Ordering::SeqCst);
-    });
-    *BUILD
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((pid, done, ok));
-    Ok(pid)
-}
-
-type Flag = std::sync::Arc<std::sync::atomic::AtomicBool>;
-
-/// Latest spawned install/build: (pid, done flag, exit-ok flag). One build
-/// at a time.
-static BUILD: std::sync::Mutex<Option<(u32, Flag, Flag)>> = std::sync::Mutex::new(None);
-
-/// Did the latest finished install/build exit cleanly? False while it runs
-/// and when none was started.
+/// Like [`pick_folder`], for the disc image field.
 #[tauri::command]
-fn build_ok() -> Result<bool, String> {
-    let guard = BUILD
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    Ok(match guard.as_ref() {
-        Some((_, done, ok)) => {
-            done.load(std::sync::atomic::Ordering::SeqCst)
-                && ok.load(std::sync::atomic::Ordering::SeqCst)
+async fn pick_iso_path() -> Result<String, String> {
+    let picked = rfd::AsyncFileDialog::new()
+        .add_filter("Disc image", &["iso", "bin", "img"])
+        .pick_file()
+        .await
+        .ok_or_else(|| "cancelled".to_string())?;
+    Ok(picked.path().display().to_string())
+}
+
+/// Is `program` something a launch can start: a path to a file, or a name
+/// found on the PATH?
+fn program_exists(program: &str) -> bool {
+    let path = Path::new(program);
+    if path.components().count() > 1 {
+        return path.is_file();
+    }
+    let Some(dirs) = std::env::var_os("PATH") else {
+        return false;
+    };
+    std::env::split_paths(&dirs).any(|dir| {
+        dir.join(program).is_file()
+            || (cfg!(windows) && dir.join(format!("{program}.exe")).is_file())
+    })
+}
+
+/// `KEY=VALUE` lines → map. Blank lines and `#` comments are skipped.
+fn parse_env(text: &str) -> Result<BTreeMap<String, String>, String> {
+    let mut out = BTreeMap::new();
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
         }
-        None => false,
-    })
+        let Some((key, value)) = line.split_once('=') else {
+            return Err(format!("`{line}` is not KEY=VALUE"));
+        };
+        let key = key.trim();
+        let valid = !key.is_empty()
+            && !key.starts_with(|c: char| c.is_ascii_digit())
+            && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+        if !valid {
+            return Err(format!("`{key}` is not a variable name"));
+        }
+        out.insert(key.to_string(), value.trim().to_string());
+    }
+    Ok(out)
 }
 
-#[tauri::command]
-fn build_running() -> Result<bool, String> {
-    let guard = BUILD
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    Ok(match guard.as_ref() {
-        Some((_, done, _)) => !done.load(std::sync::atomic::Ordering::SeqCst),
-        None => false,
-    })
-}
-
-#[tauri::command]
-fn bootstrap_engine() -> Result<u32, String> {
-    let (mut config, _) = load().map_err(|e| format!("{e:#}"))?;
-    let root = ensure_engine_root(&mut config)?;
-    let iso = config.paths.iso.clone();
-    // An empty folder gets the clone; an existing checkout is only rebuilt.
-    #[cfg(target_os = "windows")]
-    let cmd = format!(
-        "if (-not (Test-Path 'Cargo.toml')) {{ git clone --depth 1 {ENGINE_URL} . }}\nif ($LASTEXITCODE -ne 0) {{ exit $LASTEXITCODE }}\n{SETUP_AND_BUILD}"
-    );
-    #[cfg(not(target_os = "windows"))]
-    let cmd = format!(
-        "set -e; if [ ! -f Cargo.toml ]; then git clone --depth 1 {ENGINE_URL} .; fi; {SETUP_AND_BUILD}"
-    );
-    spawn_build(&root, &iso, &cmd)
-}
-
-#[tauri::command]
-fn update_engine() -> Result<u32, String> {
-    let (mut config, _) = load().map_err(|e| format!("{e:#}"))?;
-    let root = ensure_engine_root(&mut config)?;
-    let iso = config.paths.iso.clone();
-    // Fast-forward only: a checkout with local commits or edits that do not
-    // sit on top of upstream stops here with git's message in the log.
-    #[cfg(target_os = "windows")]
-    let command = format!(
-        "git pull --ff-only origin HEAD\nif ($LASTEXITCODE -ne 0) {{ exit $LASTEXITCODE }}\n{SETUP_AND_BUILD}"
-    );
-    #[cfg(not(target_os = "windows"))]
-    let command = format!("set -e; git pull --ff-only origin HEAD; {SETUP_AND_BUILD}");
-    spawn_build(&root, &iso, &command)
-}
-
-#[derive(Serialize)]
-struct UpdateDto {
-    /// The folder is a git checkout (otherwise there is nothing to update).
-    checkout: bool,
-    available: bool,
-    local: String,
-    remote: String,
-    /// Upstream commits the checkout lacks; 0 when unknown or up to date.
-    behind: u32,
-    detail: String,
-}
-
-/// `git -C <root> <args>`, without a console window on Windows.
-fn git(root: &Path, args: &[&str]) -> std::io::Result<std::process::Output> {
-    let mut c = std::process::Command::new("git");
-    #[cfg(target_os = "windows")]
-    c.creation_flags(CREATE_NO_WINDOW);
-    c.arg("-C").arg(root).args(args).output()
-}
-
-fn git_text(root: &Path, args: &[&str]) -> Result<String, String> {
-    let out = git(root, args).map_err(|e| format!("git: {e}"))?;
-    Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
-}
-
-/// Compare the checkout with the engine repository's default branch. A
-/// checkout that already contains the remote head (a local branch on top of
-/// upstream) counts as up to date.
+/// How the engine process is started: programs to run it through and extra
+/// environment (keys outside the settings schema).
 #[tauri::command(async)]
-fn check_engine_update() -> Result<UpdateDto, String> {
-    let (config, _) = load().map_err(|e| format!("{e:#}"))?;
-    let root = config.engine.root;
-    let mut dto = UpdateDto {
-        checkout: root.join(".git").exists(),
-        available: false,
-        local: String::new(),
-        remote: String::new(),
-        behind: 0,
-        detail: "not a git checkout".into(),
-    };
-    if !dto.checkout {
-        return Ok(dto);
-    }
-    let local = git_text(&root, &["rev-parse", "HEAD"])?;
-    dto.local = local.chars().take(8).collect();
-    let remote = git_text(&root, &["ls-remote", "origin", "HEAD"])?
-        .split_whitespace()
-        .next()
-        .unwrap_or("")
-        .to_string();
-    if remote.is_empty() {
-        dto.detail = "cannot reach the repository".into();
-        return Ok(dto);
-    }
-    dto.remote = remote.chars().take(8).collect();
-    if remote != local {
-        // Bring the remote head in so the two can be compared locally.
-        let _ = git(&root, &["fetch", "--quiet", "origin", "HEAD"]);
-        let contained = git(&root, &["merge-base", "--is-ancestor", &remote, "HEAD"])
-            .map(|o| o.status.success())
-            .unwrap_or(false);
-        if !contained {
-            dto.available = true;
-            dto.behind = git_text(&root, &["rev-list", "--count", &format!("HEAD..{remote}")])
-                .ok()
-                .and_then(|n| n.parse().ok())
-                .unwrap_or(0);
+fn set_launch_options(wrapper: String, env: String) -> Result<StateDto, String> {
+    let wrapper = wrapper.split_whitespace().collect::<Vec<_>>().join(" ");
+    // Every word that is not an option should be a program: catch the typo
+    // here instead of at the next launch.
+    if let Some(program) = wrapper.split_whitespace().next() {
+        if !program_exists(program) {
+            return Err(format!("`{program}` was not found on this PC"));
         }
     }
-    dto.detail = match (dto.available, dto.behind) {
-        (false, _) => "up to date".into(),
-        (true, 0) => "a newer engine commit is available".into(),
-        (true, 1) => "1 commit behind".into(),
-        (true, n) => format!("{n} commits behind"),
+    let env = parse_env(&env)?;
+    Config::update(|config| {
+        config.launch.wrapper = wrapper;
+        config.launch.env = env;
+        Ok(())
+    })
+    .map_err(err)?;
+    fresh_state()
+}
+
+#[tauri::command(async)]
+fn open_url(url: String) -> Result<(), String> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err("only http and https links".into());
+    }
+    #[cfg(target_os = "linux")]
+    let mut cmd = std::process::Command::new("xdg-open");
+    #[cfg(target_os = "macos")]
+    let mut cmd = std::process::Command::new("open");
+    #[cfg(target_os = "windows")]
+    let mut cmd = {
+        use std::os::windows::process::CommandExt;
+        let mut c = std::process::Command::new("cmd");
+        c.args(["/C", "start", ""]);
+        c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        c
     };
-    Ok(dto)
+    cmd.arg(url)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("open browser: {e}"))
 }
 
-#[tauri::command]
-fn install_log_tail(lines: usize) -> Result<String, String> {
-    let (config, _) = load().map_err(|e| format!("{e:#}"))?;
-    let path = config.paths.saves.join("install.log");
-    read_tail(&path, lines.clamp(1, 2000)).map_err(|e| format!("{e:#}"))
+pub(crate) fn open_in_file_manager(dir: &Path) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    let program = "explorer";
+    #[cfg(target_os = "macos")]
+    let program = "open";
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let program = "xdg-open";
+    std::process::Command::new(program)
+        .arg(dir)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("open {}: {e}", dir.display()))
 }
 
-#[tauri::command]
+/// Open the folder with the logs, the settings file and the memory cards.
+#[tauri::command(async)]
+fn open_saves_folder() -> Result<(), String> {
+    let (config, _) = load().map_err(err)?;
+    std::fs::create_dir_all(&config.paths.saves)
+        .map_err(|e| format!("create {}: {e}", config.paths.saves.display()))?;
+    open_in_file_manager(&config.paths.saves)
+}
+
+#[tauri::command(async)]
 fn saves_info() -> Result<s2x3_core::SavesInfo, String> {
-    let (_config, engine) = load().map_err(|e| format!("{e:#}"))?;
-    engine.saves_info().map_err(|e| format!("{e:#}"))
+    let (_config, engine) = load().map_err(err)?;
+    engine.saves_info().map_err(err)
 }
 
 #[tauri::command]
 async fn export_saves(dest: Option<String>) -> Result<String, String> {
     let path = match dest {
-        Some(p) => std::path::PathBuf::from(p),
+        Some(p) => PathBuf::from(p),
         None => rfd::AsyncFileDialog::new()
             .set_file_name("ssx3-mc0.ps2")
             .save_file()
@@ -577,15 +522,15 @@ async fn export_saves(dest: Option<String>) -> Result<String, String> {
             .path()
             .to_path_buf(),
     };
-    let (_config, engine) = load().map_err(|e| format!("{e:#}"))?;
-    let out = engine.export_saves(&path).map_err(|e| format!("{e:#}"))?;
+    let (_config, engine) = load().map_err(err)?;
+    let out = engine.export_saves(&path).map_err(err)?;
     Ok(out.display().to_string())
 }
 
 #[tauri::command]
 async fn import_saves(src: Option<String>) -> Result<String, String> {
     let path = match src {
-        Some(p) => std::path::PathBuf::from(p),
+        Some(p) => PathBuf::from(p),
         None => rfd::AsyncFileDialog::new()
             .add_filter("PS2 memory card", &["ps2", "bin", "img"])
             .pick_file()
@@ -594,114 +539,153 @@ async fn import_saves(src: Option<String>) -> Result<String, String> {
             .path()
             .to_path_buf(),
     };
-    let dst = engine_import(&path).map_err(|e| format!("{e:#}"))?;
+    let (_config, engine) = load().map_err(err)?;
+    let dst = engine.import_saves(&path).map_err(err)?;
     Ok(dst.display().to_string())
 }
 
-fn engine_import(path: &Path) -> anyhow::Result<PathBuf> {
-    let (_config, engine) = load()?;
-    engine.import_saves(path)
-}
-
-#[tauri::command]
-fn launch(overrides: Option<BTreeMap<String, String>>) -> Result<u32, String> {
-    let (mut config, engine) = load().map_err(|e| format!("{e:#}"))?;
-    let log = config.paths.saves.join("launcher.log");
-
-    // Xbox prompts: everything happens in the background. If the prompt
-    // atlases are not patched yet, this run doubles as the texture dump and
-    // the pack is generated when the game quits. If the dump already has the
-    // atlases, the pack is generated right now. The dump lives under
-    // paths.textures (launcher data — never inside the engine checkout).
-    let mut extra_env = BTreeMap::new();
-    let dump_dir = config.paths.textures_dump();
-    let out_dir = config
-        .paths
-        .textures_packs()
-        .join("xbox-buttons")
-        .join("textures");
-    let needs_patch = config.ui.buttons == "xbox" && !texreplace::complete(&dump_dir, &out_dir);
-    let dumped = needs_patch && texreplace::dumped(&dump_dir);
-    let run_dump = needs_patch && !texreplace::dumped(&dump_dir);
-    if dumped {
-        if let Err(e) = textures::generate_xbox_pack(&mut config) {
-            eprintln!("texreplace patch failed: {e:#}");
-        }
-    } else if run_dump {
-        extra_env.insert("SSX3_TEX_DUMP".into(), dump_dir.display().to_string());
-    }
-
-    let mut child = engine
-        .launch(&LaunchConfig {
-            overrides: overrides.unwrap_or_default(),
-            extra_env,
-            extra_args: vec![],
-            log: Some(log),
-        })
-        .map_err(|e| format!("{e:#}"))?;
-    let pid = child.id();
-    std::thread::spawn(move || {
-        let _ = child.wait();
-        // After the game quits: if this run wrote the dump, generate the
-        // pack automatically so the next start shows Xbox glyphs.
-        if run_dump {
-            if let Err(e) = textures::generate_xbox_pack(&mut config) {
-                eprintln!("texreplace patch failed: {e:#}");
-            }
-        }
-    });
-    Ok(pid)
-}
-
-#[tauri::command]
-fn install() -> Result<u32, String> {
-    let (_config, engine) = load().map_err(|e| format!("{e:#}"))?;
-    let mut child = engine.install().map_err(|e| format!("{e:#}"))?;
-    let pid = child.id();
-    std::thread::spawn(move || {
-        let _ = child.wait();
-    });
-    Ok(pid)
-}
-
-#[tauri::command]
-fn log_tail(lines: usize) -> Result<String, String> {
-    let (config, _) = load().map_err(|e| format!("{e:#}"))?;
-    let path = config.paths.saves.join("launcher.log");
-    read_tail(&path, lines.clamp(1, 2000)).map_err(|e| format!("{e:#}"))
-}
-
-fn read_tail(path: &Path, lines: usize) -> anyhow::Result<String> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(t) => t,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(String::new()),
-        Err(e) => anyhow::bail!("read {}: {e}", path.display()),
+/// The end of the engine log; `previous` reads the session before.
+#[tauri::command(async)]
+fn log_tail(lines: usize, previous: Option<bool>) -> Result<String, String> {
+    let (config, _) = load().map_err(err)?;
+    let name = if previous.unwrap_or(false) {
+        "launcher.prev.log"
+    } else {
+        "launcher.log"
     };
-    let all: Vec<&str> = text.lines().collect();
-    let start = all.len().saturating_sub(lines);
-    Ok(all[start..].join("\n"))
+    s2x3_core::tail(&config.paths.saves.join(name), lines.clamp(1, 2000)).map_err(err)
 }
 
-mod cards;
-mod texreplace;
-mod textures;
-mod tricky;
-pub use cards::{
-    card_activate, card_activate_default, card_delete, card_duplicate, card_export, card_hash,
-    card_hash_copy, card_import, card_import_file, card_new, card_rename, save_profiles,
-};
-pub use textures::{
-    textures_dump_stale, textures_extract, textures_import, textures_list, textures_open_folder,
-    textures_pick_import, textures_pick_import_folder, textures_remove, textures_status,
-    textures_toggle, textures_upscale,
-};
-pub use tricky::{
-    tricky_build, tricky_choose_iso, tricky_install, tricky_prepare, tricky_set_enabled,
-    tricky_set_iso, tricky_state,
-};
+/// Everything a bug report needs, as text for the clipboard: versions,
+/// paths, settings, how the last session ended and the end of its log.
+#[tauri::command(async)]
+fn diagnostics() -> Result<String, String> {
+    use std::fmt::Write;
+    let (config, engine) = load().map_err(err)?;
+    let d = engine.detect();
+    let mut out = String::new();
+    let _ = writeln!(
+        out,
+        "s2X3 {} ({} {})",
+        env!("CARGO_PKG_VERSION"),
+        std::env::consts::OS,
+        std::env::consts::ARCH
+    );
+    let _ = writeln!(out, "engine: {} ({})", engine.name(), engine.id());
+    let commit = std::process::Command::new("git")
+        .arg("-C")
+        .arg(&config.engine.root)
+        .args(["log", "-1", "--format=%h %s"])
+        .output()
+        .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
+        .unwrap_or_default();
+    let _ = writeln!(
+        out,
+        "engine commit: {}",
+        if commit.is_empty() {
+            "unknown"
+        } else {
+            &commit
+        }
+    );
+    let line = |s: &Status| match s {
+        Status::Ready(detail) => format!("ready - {detail}"),
+        Status::Missing(detail) => format!("MISSING - {detail}"),
+    };
+    let _ = writeln!(out, "engine binary: {}", line(&d.engine));
+    let _ = writeln!(out, "disc: {}", line(&d.disc));
+    let _ = writeln!(out, "config: {}", s2x3_core::config_path().display());
+    let _ = writeln!(out, "saves: {}", config.paths.saves.display());
+    let _ = writeln!(
+        out,
+        "memory card: {}",
+        config.paths.active_memcard().display()
+    );
+    let _ = writeln!(out, "button prompts: {}", config.ui.buttons);
+    let packs: Vec<&str> = config
+        .textures
+        .enabled
+        .iter()
+        .filter(|(_, on)| **on)
+        .map(|(id, _)| id.as_str())
+        .collect();
+    let _ = writeln!(
+        out,
+        "texture packs on: {}",
+        if packs.is_empty() {
+            "none".into()
+        } else {
+            packs.join(", ")
+        }
+    );
+    let _ = writeln!(
+        out,
+        "tricky courses: {}",
+        if config.tricky.enabled { "on" } else { "off" }
+    );
+    if !config.launch.wrapper.is_empty() {
+        let _ = writeln!(out, "started through: {}", config.launch.wrapper);
+    }
+    for key in config.launch.env.keys() {
+        // Names only: a value can be a path with the user's name in it.
+        let _ = writeln!(out, "extra env: {key}");
+    }
+    let _ = writeln!(out, "\nsettings:");
+    let values = engine.read_settings().unwrap_or_default();
+    if values.is_empty() {
+        let _ = writeln!(out, "  (engine defaults)");
+    }
+    for (k, v) in &values {
+        let _ = writeln!(out, "  {k}={v}");
+    }
+    let game = game::status(&config);
+    if let Some(exit) = &game.last_exit {
+        let _ = writeln!(
+            out,
+            "\nlast session: {} after {} s{}",
+            match exit.code {
+                Some(c) => format!("exit code {c}"),
+                None => "ended by a signal".into(),
+            },
+            exit.seconds,
+            if exit.stopped {
+                " (stopped from the launcher)"
+            } else {
+                ""
+            }
+        );
+    }
+    let log = s2x3_core::tail(&config.paths.saves.join("launcher.log"), 60).unwrap_or_default();
+    let _ = writeln!(
+        out,
+        "\nengine log (last lines):\n{}",
+        if log.is_empty() { "(empty)" } else { &log }
+    );
+    Ok(out)
+}
+
+/// End a background job and everything it started.
+#[tauri::command(async)]
+fn job_cancel(kind: String) -> Result<bool, String> {
+    let known = [
+        setup::JOB,
+        tricky::JOB,
+        s2x3_core::textures::JOB_EXTRACT,
+        s2x3_core::textures::JOB_UPSCALE,
+    ];
+    if !known.contains(&kind.as_str()) {
+        return Err(format!("unknown job `{kind}`"));
+    }
+    Ok(s2x3_core::proc::cancel(&kind))
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // `--play`: straight into the game, no window (shortcuts, game
+    // libraries, Steam). The launcher's bookkeeping still happens.
+    if std::env::args().skip(1).any(|a| a == "--play") {
+        std::process::exit(game::play_and_wait());
+    }
     tauri::Builder::default()
         .setup(|app| {
             if let Some(win) = app.get_webview_window("main") {
@@ -712,55 +696,102 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             state,
             save_settings,
+            apply_preset,
             set_paths,
             set_iso,
             choose_iso,
+            pick_folder,
+            pick_iso_path,
             set_buttons,
+            set_launch_options,
             open_url,
-            set_engine_root,
-            bootstrap_engine,
-            update_engine,
-            check_engine_update,
-            build_running,
-            build_ok,
-            install_log_tail,
+            open_saves_folder,
             saves_info,
             export_saves,
             import_saves,
-            install,
-            launch,
             log_tail,
-            save_profiles,
-            card_new,
-            card_duplicate,
-            card_rename,
-            card_delete,
-            card_activate,
-            card_activate_default,
-            card_export,
-            card_import_file,
-            card_hash,
-            card_hash_copy,
-            card_import,
-            textures_list,
-            textures_status,
-            textures_dump_stale,
-            textures_import,
-            textures_pick_import,
-            textures_pick_import_folder,
-            textures_remove,
-            textures_toggle,
-            textures_extract,
-            textures_upscale,
-            textures_open_folder,
-            tricky_state,
-            tricky_install,
-            tricky_prepare,
-            tricky_build,
-            tricky_set_enabled,
-            tricky_set_iso,
-            tricky_choose_iso
+            diagnostics,
+            job_cancel,
+            game::launch,
+            game::game_status,
+            game::game_stop,
+            setup::preflight,
+            setup::bootstrap_engine,
+            setup::install,
+            setup::update_engine,
+            setup::rollback_engine,
+            setup::check_engine_update,
+            setup::check_launcher_update,
+            setup::build_status,
+            cards::save_profiles,
+            cards::card_new,
+            cards::card_duplicate,
+            cards::card_rename,
+            cards::card_delete,
+            cards::card_activate,
+            cards::card_activate_default,
+            cards::card_export,
+            cards::card_import_file,
+            cards::card_hash,
+            cards::card_hash_copy,
+            cards::card_import,
+            cards::card_backups,
+            cards::card_restore,
+            textures::textures_list,
+            textures::textures_status,
+            textures::textures_dump_stale,
+            textures::textures_import,
+            textures::textures_pick_import,
+            textures::textures_pick_import_folder,
+            textures::textures_remove,
+            textures::textures_toggle,
+            textures::textures_move,
+            textures::textures_extract,
+            textures::textures_upscale,
+            textures::textures_open_folder,
+            tricky::tricky_state,
+            tricky::tricky_install,
+            tricky::tricky_prepare,
+            tricky::tricky_build,
+            tricky::tricky_set_enabled,
+            tricky::tricky_set_iso,
+            tricky::tricky_choose_iso
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running S2X3");
+        .build(tauri::generate_context!())
+        .expect("error while running S2X3")
+        .run(|_app, event| {
+            // Jobs are the launcher's children: none may outlive it as an
+            // orphan (an upscale nobody collects, a build nobody watches).
+            // The game is not a job and keeps running.
+            if let tauri::RunEvent::Exit = event {
+                s2x3_core::proc::kill_all();
+            }
+        });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn env_lines_parse_and_reject_typos() {
+        let env = parse_env("MANGOHUD=1\n# comment\n\n WINEDEBUG = -all \n").unwrap();
+        assert_eq!(env.get("MANGOHUD").map(String::as_str), Some("1"));
+        assert_eq!(env.get("WINEDEBUG").map(String::as_str), Some("-all"));
+        assert!(parse_env("JUSTAWORD").is_err());
+        assert!(parse_env("1X=2").is_err());
+        assert!(parse_env("A B=2").is_err());
+        assert!(parse_env("").unwrap().is_empty());
+    }
+
+    #[test]
+    fn programs_are_found_by_name_or_path() {
+        #[cfg(unix)]
+        {
+            assert!(program_exists("sh"));
+            assert!(program_exists("/bin/sh"));
+        }
+        assert!(!program_exists("s2x3-no-such-program"));
+        assert!(!program_exists("/no/such/dir/program"));
+    }
 }

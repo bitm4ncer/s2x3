@@ -40,6 +40,7 @@
         </div>
       </div>
       <div class="chips">
+        <button class="chip update-chip" id="launcher-update" hidden></button>
         <div class="chip" id="chip-engine">
           <span class="dot"></span>
           <span class="k">ENGINE</span>
@@ -78,14 +79,18 @@
           <div class="card-head"><h3>Engine</h3></div>
           <p id="engine-note">The Rust port is not installed yet. s2X3 downloads the
             <code>ssx3-decomp</code> sources and builds them locally.</p>
+          <ul class="preflight" id="preflight" hidden></ul>
           <div class="engine-actions">
             <button class="play small" id="install-engine">
               <span class="play-label">download &amp; install</span>
               <span class="play-sub">engine + recompiler</span>
             </button>
             <button class="ghost" id="update-engine" hidden>Update engine</button>
+            <button class="ghost small" id="preflight-retry" hidden>Check again</button>
+            <button class="ghost small" id="build-cancel" hidden>Cancel</button>
           </div>
           <p class="muted" id="update-note" hidden></p>
+          <p class="build-step" id="build-step" hidden></p>
           <div class="build-progress" id="build-progress" hidden aria-hidden="true">
             <span class="build-bar"></span>
           </div>
@@ -112,25 +117,42 @@
               <dt>Build</dt>
               <dd id="rig-update-note">checking…</dd>
               <button id="rig-update-btn" class="ghost small">Update</button>
+              <button id="rig-build-cancel" class="ghost small" hidden>Cancel</button>
+              <button id="rig-rollback" class="ghost small" hidden>Previous build</button>
+              <details class="rig-changelog" id="rig-changelog" hidden>
+                <summary>What's new</summary>
+                <ul></ul>
+              </details>
             </div>
             <div><dt>Disc</dt><dd id="rig-disc">not set</dd></div>
             <div><dt>Saves</dt><dd id="rig-saves">not set</dd></div>
+            <div><dt>Played</dt><dd id="rig-played">not yet</dd></div>
           </dl>
 
           <details class="paths">
             <summary>Change paths</summary>
             <label>Engine folder
-              <input id="path-engine" type="text" spellcheck="false" />
+              <span class="path-row">
+                <input id="path-engine" type="text" spellcheck="false" />
+                <button type="button" class="ghost small" data-pick="path-engine" aria-label="Choose the engine folder">Browse…</button>
+              </span>
             </label>
             <label>Disc image
-              <input id="path-iso" type="text" spellcheck="false" />
+              <span class="path-row">
+                <input id="path-iso" type="text" spellcheck="false" />
+                <button type="button" class="ghost small" data-pick="path-iso" aria-label="Choose the disc image">Browse…</button>
+              </span>
               <a class="path-search" href="https://duckduckgo.com/?q=SSX+3+USA+PS2+iso" id="iso-search-2">Search DuckDuckGo</a>
             </label>
             <label>Saves folder
-              <input id="path-saves" type="text" spellcheck="false" />
+              <span class="path-row">
+                <input id="path-saves" type="text" spellcheck="false" />
+                <button type="button" class="ghost small" data-pick="path-saves" aria-label="Choose the saves folder">Browse…</button>
+              </span>
             </label>
             <button id="save-paths" class="ghost">Apply paths</button>
             <button id="build-engine" class="ghost">Build engine</button>
+            <button id="open-saves" class="ghost">Open saves folder</button>
           </details>
 
           <div class="caps" id="caps"></div>
@@ -167,10 +189,14 @@
             </div>
           </div>
 
-          <details class="logbox">
+          <details class="logbox" id="logbox">
             <summary>Engine log</summary>
             <pre id="log">no log yet</pre>
-            <button id="refresh-log" class="ghost small">Refresh</button>
+            <div class="log-actions">
+              <button id="refresh-log" class="ghost small">Refresh</button>
+              <button id="log-previous" class="ghost small">Previous session</button>
+              <button id="copy-diagnostics" class="ghost small">Copy diagnostics</button>
+            </div>
           </details>
           <p class="legal">
             Unofficial fan project. Not affiliated with Electronic Arts.
@@ -182,16 +208,23 @@
 
     <footer class="dock">
       <div class="hints" id="hints"></div>
-      <button class="play play-launch" id="play">
-        <span class="play-row">
-          <span class="play-glyph" id="play-glyph" aria-hidden="true"></span>
-          <span class="play-label">PLAY</span>
-        </span>
-        <span class="play-sub" id="play-sub" hidden></span>
-      </button>
+      <div class="play-group menu-wrap">
+        <button class="play-more" id="play-more" aria-label="More ways to play" title="More ways to play" hidden>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>
+        </button>
+        <div class="menu play-menu" id="play-menu" hidden></div>
+        <button class="play play-launch" id="play">
+          <span class="play-row">
+            <span class="play-glyph" id="play-glyph" aria-hidden="true"></span>
+            <span class="play-label">PLAY</span>
+          </span>
+          <span class="play-sub" id="play-sub" hidden></span>
+        </button>
+      </div>
     </footer>
 
-    <div class="toast" id="toast"></div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <div class="dialog-back" id="dialog" hidden></div>
     <script src="main.js"></script>
   </body>
 </html>

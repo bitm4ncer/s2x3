@@ -8,7 +8,7 @@ use std::path::PathBuf;
 
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
-use s2x3_core::{config_path, FieldKind, Status};
+use s2x3_core::{config_path, Status};
 use s2x3_engines::by_id;
 
 #[derive(Parser)]
@@ -362,15 +362,7 @@ fn validate(
             let known: Vec<_> = engine.settings_schema().iter().map(|f| f.key).collect();
             bail!("unknown setting `{key}` (known: {})", known.join(", "));
         };
-        let ok = match field.kind {
-            FieldKind::Bool => matches!(value.as_str(), "0" | "1" | ""),
-            FieldKind::Integer { min, max } => value
-                .parse::<i64>()
-                .map(|v| v >= min && v <= max)
-                .unwrap_or(false),
-            FieldKind::Choice(choices) => choices.contains(&value.as_str()),
-            FieldKind::Text => true,
-        };
+        let ok = field.accepts(value);
         if !ok {
             bail!("invalid value `{value}` for {key}");
         }
@@ -427,6 +419,7 @@ fn launch(
         extra_env: parse_pairs(env)?,
         extra_args: args,
         log: None,
+        wrapper: config.launch.wrapper_argv(),
     })?;
     println!("running pid {}", child.id());
     let status = child.wait()?;
@@ -446,8 +439,13 @@ version = \"1.0.0\"
 kind = \"own-art\"
 ";
 
+    /// Both tests point `S2X3_CONFIG` (process-wide) at their own folder:
+    /// one at a time, or one resolves its paths into the other's folder.
+    static ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn textures_actions_round_trip() {
+        let _env = ENV.lock().unwrap_or_else(|p| p.into_inner());
         let tmp = tempfile::tempdir().unwrap();
         std::env::set_var(s2x3_core::CONFIG_ENV, tmp.path().join("config.toml"));
 
@@ -511,6 +509,7 @@ kind = \"own-art\"
 
     #[test]
     fn extract_and_upscale_fail_readable_without_tooling() {
+        let _env = ENV.lock().unwrap_or_else(|p| p.into_inner());
         let tmp = tempfile::tempdir().unwrap();
         std::env::set_var(s2x3_core::CONFIG_ENV, tmp.path().join("config.toml"));
         let mut config = s2x3_core::Config::load().unwrap().resolved();

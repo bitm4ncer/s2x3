@@ -12,6 +12,12 @@ use std::process::Command;
 
 use s2x3_core::Config;
 
+use crate::err;
+use crate::joblog::{build_progress, log_tail, ProgressDto};
+
+/// The Tricky job in the process registry.
+pub const JOB: &str = "tricky";
+
 /// The upstream plugin repository and the commit the launcher pins. Code
 /// only: the courses themselves are made from the player's disc.
 pub const TRICKY_REPO: &str = "https://github.com/npiriou/ssx3-decomp-more";
@@ -39,15 +45,6 @@ pub struct TrickyDto {
     pub log: String,
 }
 
-#[derive(Debug, Clone, Serialize, PartialEq)]
-pub struct ProgressDto {
-    /// Steps finished so far: courses imported or crates compiled.
-    pub done: usize,
-    pub total: usize,
-    /// What the importer is working on right now.
-    pub label: String,
-}
-
 #[derive(Debug, Clone, Serialize)]
 pub struct TrickyState {
     pub tricky: TrickyDto,
@@ -72,12 +69,7 @@ fn cache_root() -> Option<PathBuf> {
 }
 
 fn engine_binary(config: &Config) -> PathBuf {
-    let exe = format!("ssx3{}", std::env::consts::EXE_SUFFIX);
-    let built = config.engine.root.join("target/game").join(&exe);
-    if built.exists() {
-        return built;
-    }
-    config.engine.root.join("dist").join(exe)
+    s2x3_core::textures::engine_binary(config)
 }
 
 fn custom_binary(config: &Config) -> PathBuf {
@@ -118,7 +110,10 @@ fn manifest_summary(text: &str) -> (String, usize) {
 /// events and `Prepared N course/mode archives` after the last one. Returns
 /// `None` when the log belongs to another job (install, build).
 fn prepare_progress(log: &str, events: usize) -> Option<ProgressDto> {
-    if !log.lines().any(|l| l.starts_with("plugin tricky: preparing")) {
+    if !log
+        .lines()
+        .any(|l| l.starts_with("plugin tricky: preparing"))
+    {
         return None;
     }
     let started: Vec<&str> = log
@@ -145,54 +140,6 @@ fn prepare_progress(log: &str, events: usize) -> Option<ProgressDto> {
                 .unwrap_or_else(|| "Reading the disc".into()),
         }
     })
-}
-
-/// Read a front end build's progress from its log. `build` asks cargo for
-/// its progress line (`Building [===>  ] 78/79: crate`), which cargo
-/// redraws with carriage returns; the last one is the current state.
-/// Returns `None` until cargo has printed one.
-fn build_progress(log: &str) -> Option<ProgressDto> {
-    let line = &log[log.rfind("Building [")?..];
-    let line = line.split(['\r', '\n']).next()?;
-    let (counts, names) = line.split_once("] ")?.1.split_once(':').unwrap_or((
-        line.split_once("] ")?.1,
-        "",
-    ));
-    let (done, total) = counts.trim().split_once('/')?;
-    let (done, total) = (done.parse().ok()?, total.parse().ok()?);
-    // cargo lists what is compiling right now, e.g. `wgpu, ssx3-gfx(build)`
-    let current = names.split(',').next().unwrap_or("").trim();
-    Some(ProgressDto {
-        done,
-        total,
-        label: if current.is_empty() {
-            "Compiling the front end".into()
-        } else {
-            format!("Compiling {current}")
-        },
-    })
-}
-
-fn log_tail(path: &Path, lines: usize) -> String {
-    let Ok(text) = std::fs::read_to_string(path) else {
-        return String::new();
-    };
-    // cargo's progress line redraws itself with carriage returns: keep only
-    // what a terminal would still show on each line.
-    let mut out: Vec<&str> = text
-        .lines()
-        .map(|l| {
-            l.rsplit('\r')
-                .find(|part| !part.trim().is_empty())
-                .unwrap_or("")
-                .trim_end()
-        })
-        .filter(|l| !l.is_empty())
-        .rev()
-        .take(lines)
-        .collect();
-    out.reverse();
-    out.join("\n")
 }
 
 /// A readable reason when the image is shorter than its own volume size:
@@ -224,8 +171,7 @@ pub fn state(config: &Config) -> TrickyState {
     let iso_note = incomplete_note(&iso).unwrap_or_default();
     let busy = job_running();
     let progress = busy
-        .then(|| std::fs::read_to_string(&log).ok())
-        .flatten()
+        .then(|| crate::joblog::read_end(&log))
         .and_then(|text| prepare_progress(&text, events).or_else(|| build_progress(&text)));
     TrickyState {
         engine_ready: engine_binary(config).exists(),
@@ -251,15 +197,8 @@ pub fn state(config: &Config) -> TrickyState {
 
 // ------------------------------------------------------------------- jobs
 
-static JOB: std::sync::Mutex<Option<(u32, std::sync::Arc<std::sync::atomic::AtomicBool>)>> =
-    std::sync::Mutex::new(None);
-
 fn job_running() -> bool {
-    let guard = JOB.lock().unwrap_or_else(|p| p.into_inner());
-    match guard.as_ref() {
-        Some((_, done)) => !done.load(std::sync::atomic::Ordering::SeqCst),
-        None => false,
-    }
+    s2x3_core::proc::running(JOB)
 }
 
 fn spawn_job(
@@ -282,28 +221,31 @@ fn spawn_job(
         .current_dir(&config.engine.root)
         .env("SSX3_ISO", &config.paths.iso)
         .env("SSX3_MEMCARD", config.paths.active_memcard())
-        .env("SSX3_SETTINGS", config.paths.saves.join("ssx3-settings.cfg"))
+        .env(
+            "SSX3_SETTINGS",
+            config.paths.saves.join("ssx3-settings.cfg"),
+        )
         .stdout(out)
         .stderr(err);
     for (k, v) in env {
         cmd.env(k, v);
     }
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        cmd.creation_flags(0x0800_0000);
-    }
+    s2x3_core::proc::prepare(&mut cmd);
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("start {}: {e}", program.display()))?;
     let pid = child.id();
-    let done = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let flag = done.clone();
+    s2x3_core::proc::register(JOB, pid);
     std::thread::spawn(move || {
         let _ = child.wait();
-        flag.store(true, std::sync::atomic::Ordering::SeqCst);
+        s2x3_core::proc::unregister(JOB, pid);
+        if s2x3_core::proc::take_cancelled(JOB) {
+            use std::io::Write;
+            if let Ok(mut f) = std::fs::OpenOptions::new().append(true).open(&log) {
+                let _ = writeln!(f, "\ncancelled");
+            }
+        }
     });
-    *JOB.lock().unwrap_or_else(|p| p.into_inner()) = Some((pid, done));
     Ok(pid)
 }
 
@@ -356,7 +298,9 @@ pub fn prepare(config: &Config) -> Result<u32, String> {
         return Err("choose the SSX Tricky disc image first".into());
     }
     if let Some(note) = incomplete_note(&config.tricky.iso) {
-        return Err(format!("{note}; wait for the copy to finish, then prepare again"));
+        return Err(format!(
+            "{note}; wait for the copy to finish, then prepare again"
+        ));
     }
     let disc_dir = config
         .tricky
@@ -392,8 +336,8 @@ pub fn build(config: &Config) -> Result<u32, String> {
     )
 }
 
-/// Validate a Tricky image before it is saved: the boot serial is the only
-/// reliable answer to "is this the USA disc".
+/// Validate a Tricky image and put it in `config` (not saved here): the
+/// boot serial is the only reliable answer to "is this the USA disc".
 pub fn set_iso(config: &mut Config, iso: &str) -> Result<(), String> {
     let path = PathBuf::from(iso);
     if !path.is_file() {
@@ -417,50 +361,55 @@ pub fn set_iso(config: &mut Config, iso: &str) -> Result<(), String> {
     }
     config.tricky.iso = path;
     config.tricky.serial = serial;
-    config.save().map_err(|e| format!("{e:#}"))
+    Ok(())
 }
 
 // --------------------------------------------------------------- commands
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn tricky_state() -> Result<TrickyState, String> {
     let (config, _) = crate::load().map_err(|e| format!("{e:#}"))?;
     Ok(state(&config))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn tricky_install() -> Result<TrickyState, String> {
     let (config, _) = crate::load().map_err(|e| format!("{e:#}"))?;
     install(&config)?;
     Ok(state(&config))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn tricky_prepare() -> Result<TrickyState, String> {
     let (config, _) = crate::load().map_err(|e| format!("{e:#}"))?;
     prepare(&config)?;
     Ok(state(&config))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn tricky_build() -> Result<TrickyState, String> {
     let (config, _) = crate::load().map_err(|e| format!("{e:#}"))?;
     build(&config)?;
     Ok(state(&config))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn tricky_set_enabled(enabled: bool) -> Result<TrickyState, String> {
-    let (mut config, _) = crate::load().map_err(|e| format!("{e:#}"))?;
-    config.tricky.enabled = enabled;
-    config.save().map_err(|e| format!("{e:#}"))?;
+    let config = Config::update(|c| {
+        c.tricky.enabled = enabled;
+        Ok(c.clone())
+    })
+    .map_err(err)?;
     Ok(state(&config))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn tricky_set_iso(iso: String) -> Result<TrickyState, String> {
-    let (mut config, _) = crate::load().map_err(|e| format!("{e:#}"))?;
-    set_iso(&mut config, &iso)?;
+    let config = Config::update(|c| {
+        set_iso(c, &iso).map_err(anyhow::Error::msg)?;
+        Ok(c.clone())
+    })
+    .map_err(err)?;
     Ok(state(&config))
 }
 
@@ -478,7 +427,8 @@ pub async fn tricky_choose_iso() -> Result<TrickyState, String> {
 mod tests {
     use super::*;
 
-    const HEAD: &str = "plugin tricky: preparing from /discs/tricky.iso\nPrepared 11 native object-sound banks\n";
+    const HEAD: &str =
+        "plugin tricky: preparing from /discs/tricky.iso\nPrepared 11 native object-sound banks\n";
 
     #[test]
     fn progress_counts_the_course_in_flight_as_not_done() {
@@ -506,33 +456,5 @@ mod tests {
     #[test]
     fn other_jobs_have_no_course_progress() {
         assert_eq!(prepare_progress("   Compiling ssx3 v0.1.0\n", 19), None);
-    }
-
-    #[test]
-    fn build_progress_reads_cargos_last_progress_line() {
-        let log = "building ssx3-custom with: ssx3-plugin-tricky\n   Compiling wgpu v31.0.1\n    Building [=>      ] 12/347: wgpu, cpal(build)      \r   Compiling ssx3-gfx v0.1.0\n    Building [===>    ] 78/347: ssx3-gfx              \r";
-        assert_eq!(
-            build_progress(log),
-            Some(ProgressDto {
-                done: 78,
-                total: 347,
-                label: "Compiling ssx3-gfx".into()
-            })
-        );
-        assert_eq!(build_progress("   Compiling wgpu v31.0.1\n"), None);
-    }
-
-    #[test]
-    fn log_tail_shows_what_a_terminal_would() {
-        let dir = std::env::temp_dir().join(format!("s2x3-tail-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("tricky.log");
-        std::fs::write(
-            &path,
-            "   Compiling a v1\n    Building [> ] 1/3: a   \r    Building [=> ] 2/3: b   \r   Compiling b v1\n",
-        )
-        .unwrap();
-        assert_eq!(log_tail(&path, 4), "   Compiling a v1\n   Compiling b v1");
-        let _ = std::fs::remove_dir_all(&dir);
     }
 }

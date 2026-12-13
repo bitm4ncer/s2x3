@@ -7,3 +7,6 @@ license.workspace = true
 [dependencies]
 anyhow.workspace = true
 s2x3-core = { path = "../s2x3-core" }
+
+[dev-dependencies]
+tempfile.workspace = true

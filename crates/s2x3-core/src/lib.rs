@@ -13,6 +13,7 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
 pub mod card;
+pub mod proc;
 pub mod textures;
 
 pub const CONFIG_ENV: &str = "S2X3_CONFIG";
@@ -44,11 +45,21 @@ impl Default for Capabilities {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum FieldKind {
     Bool,
-    Integer { min: i64, max: i64 },
+    Integer {
+        min: i64,
+        max: i64,
+    },
     Choice(&'static [&'static str]),
+    /// A decimal number in a range (`1.2`).
+    Decimal {
+        min: f64,
+        max: f64,
+    },
+    /// A pixel size, `WIDTHxHEIGHT`.
+    Size,
     Text,
 }
 
@@ -58,7 +69,55 @@ pub struct SettingsField {
     pub label: &'static str,
     pub help: &'static str,
     pub kind: FieldKind,
+    /// What the engine does when the key is unset (`""` for a choice whose
+    /// default is the empty value).
     pub default: &'static str,
+    /// Which settings group a front end files the field under
+    /// (`display`, `graphics`, `controls`, `advanced`).
+    pub group: &'static str,
+    /// Display names for a `Choice`, parallel to its values. Empty: show
+    /// the values themselves (`""` as "Auto").
+    pub choice_labels: &'static [&'static str],
+}
+
+impl SettingsField {
+    /// Is `value` acceptable for this field? The empty value always is: it
+    /// means "unset, use the engine's default".
+    pub fn accepts(&self, value: &str) -> bool {
+        if value.is_empty() {
+            return true;
+        }
+        match self.kind {
+            FieldKind::Bool => matches!(value, "0" | "1"),
+            FieldKind::Integer { min, max } => value
+                .parse::<i64>()
+                .map(|v| v >= min && v <= max)
+                .unwrap_or(false),
+            FieldKind::Choice(choices) => choices.contains(&value),
+            FieldKind::Decimal { min, max } => value
+                .parse::<f64>()
+                .map(|v| v.is_finite() && v >= min && v <= max)
+                .unwrap_or(false),
+            FieldKind::Size => value
+                .split_once(['x', 'X'])
+                .map(|(w, h)| {
+                    let ok = |n: &str| n.parse::<u32>().is_ok_and(|v| (16..=16384).contains(&v));
+                    ok(w) && ok(h)
+                })
+                .unwrap_or(false),
+            FieldKind::Text => true,
+        }
+    }
+}
+
+/// A named set of values a front end can apply in one step.
+#[derive(Debug, Clone)]
+pub struct Preset {
+    pub id: &'static str,
+    pub label: &'static str,
+    pub help: &'static str,
+    /// `(key, value)`; `""` unsets the key (engine default).
+    pub values: &'static [(&'static str, &'static str)],
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,6 +149,9 @@ pub struct LaunchConfig {
     pub extra_args: Vec<String>,
     /// Capture the engine's stdout/stderr here instead of inheriting them.
     pub log: Option<std::path::PathBuf>,
+    /// Programs to start the engine through, in order (`gamemoderun`,
+    /// `mangohud`, ...). Empty: start the engine directly.
+    pub wrapper: Vec<String>,
 }
 
 /// One installed engine. Engines are addressed by id (`ps2-rust`,
@@ -100,6 +162,17 @@ pub trait EngineAdapter {
     fn capabilities(&self) -> Capabilities;
     fn detect(&self) -> Detection;
     fn settings_schema(&self) -> &'static [SettingsField];
+
+    /// Ready-made combinations of settings (optional).
+    fn presets(&self) -> &'static [Preset] {
+        &[]
+    }
+
+    /// Other ways to start one session (`windowed`, `safe mode`): values
+    /// that apply to that run only, on top of the saved settings (optional).
+    fn launch_variants(&self) -> &'static [Preset] {
+        &[]
+    }
 
     /// Settings as the engine sees them: file first, then the launcher's
     /// overrides.
@@ -151,6 +224,46 @@ pub struct Config {
     /// The SSX Tricky plugin: its disc image and whether its courses are on.
     #[serde(default)]
     pub tricky: TrickySettings,
+    /// How the engine process is started (wrapper programs, extra
+    /// environment).
+    #[serde(default)]
+    pub launch: LaunchSettings,
+    /// Play time, counted by the launcher.
+    #[serde(default)]
+    pub stats: Stats,
+}
+
+/// How the launcher starts the engine process.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct LaunchSettings {
+    /// Programs the engine is started through, separated by spaces
+    /// (`gamemoderun mangohud`). Empty: start it directly.
+    #[serde(default)]
+    pub wrapper: String,
+    /// Extra environment for every launch (keys outside the schema).
+    #[serde(default)]
+    pub env: BTreeMap<String, String>,
+}
+
+impl LaunchSettings {
+    pub fn wrapper_argv(&self) -> Vec<String> {
+        self.wrapper
+            .split_whitespace()
+            .map(str::to_string)
+            .collect()
+    }
+}
+
+/// What the launcher counts about play sessions.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct Stats {
+    #[serde(default)]
+    pub play_seconds: u64,
+    #[serde(default)]
+    pub sessions: u64,
+    /// Unix seconds of the last session's end; 0 = never.
+    #[serde(default)]
+    pub last_played: u64,
 }
 
 /// The Tricky plugin as the launcher keeps it (spec: Tricky tab).
@@ -354,7 +467,27 @@ impl Config {
                 .with_context(|| format!("create {}", parent.display()))?;
         }
         let text = toml::to_string_pretty(self)?;
-        std::fs::write(path, text).with_context(|| format!("write {}", path.display()))
+        // Write next to the target and rename: a crash or a full disk in the
+        // middle of the write must not leave half a config behind.
+        let tmp = path.with_extension(format!("toml.tmp-{}", std::process::id()));
+        std::fs::write(&tmp, text).with_context(|| format!("write {}", tmp.display()))?;
+        std::fs::rename(&tmp, path).map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            anyhow::Error::new(e).context(format!("replace {}", path.display()))
+        })
+    }
+
+    /// Change the stored config: load the current file, apply `change`,
+    /// save. Serialised within the process, so a long job that finishes
+    /// late (an upscale, a game session) never writes back the config it
+    /// read when it started. Nothing is saved when `change` fails.
+    pub fn update<T>(change: impl FnOnce(&mut Config) -> Result<T>) -> Result<T> {
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        let mut config = Self::load()?.resolved();
+        let out = change(&mut config)?;
+        config.save()?;
+        Ok(out)
     }
 
     /// Fill in what the user did not set: saves next to the config, engine
@@ -439,6 +572,33 @@ pub struct SavesInfo {
     pub size: u64,
 }
 
+/// The last `lines` lines of a text file, reading only its end: logs grow
+/// for as long as a session runs, and a status poll must stay cheap.
+/// A missing file is an empty tail.
+pub fn tail(path: &Path, lines: usize) -> Result<String> {
+    use std::io::{Read, Seek, SeekFrom};
+    const WINDOW: u64 = 256 * 1024;
+    let mut f = match std::fs::File::open(path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(String::new()),
+        Err(e) => anyhow::bail!("read {}: {e}", path.display()),
+    };
+    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let start = len.saturating_sub(WINDOW);
+    f.seek(SeekFrom::Start(start))
+        .with_context(|| format!("read {}", path.display()))?;
+    let mut bytes = Vec::new();
+    f.read_to_end(&mut bytes)
+        .with_context(|| format!("read {}", path.display()))?;
+    let text = String::from_utf8_lossy(&bytes);
+    let mut all: Vec<&str> = text.lines().collect();
+    if start > 0 && !all.is_empty() {
+        all.remove(0); // the window starts mid-line
+    }
+    let from = all.len().saturating_sub(lines);
+    Ok(all[from..].join("\n"))
+}
+
 /// Human readable "1.4 GB" for the UI/log.
 pub fn human_size(bytes: u64) -> String {
     const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
@@ -478,5 +638,56 @@ mod tests {
             c.paths.textures_active(),
             base.join("textures").join("active")
         );
+    }
+
+    #[test]
+    fn save_replaces_the_file_and_leaves_no_temp_behind() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("config.toml");
+        let mut c = Config::default();
+        c.launch.wrapper = "gamemoderun mangohud".into();
+        c.save_to(&path).unwrap();
+        c.stats.sessions = 3;
+        c.save_to(&path).unwrap();
+
+        let back = Config::load_from(&path).unwrap();
+        assert_eq!(back.stats.sessions, 3);
+        assert_eq!(back.launch.wrapper_argv(), ["gamemoderun", "mangohud"]);
+        let names: Vec<_> = std::fs::read_dir(tmp.path())
+            .unwrap()
+            .flatten()
+            .map(|e| e.file_name())
+            .collect();
+        assert_eq!(names.len(), 1, "{names:?}");
+    }
+
+    #[test]
+    fn tail_reads_the_end_of_a_long_log() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("a.log");
+        let body: String = (0..40_000).map(|i| format!("line {i}\n")).collect();
+        std::fs::write(&path, body).unwrap();
+        assert_eq!(tail(&path, 2).unwrap(), "line 39998\nline 39999");
+        assert_eq!(tail(&tmp.path().join("none.log"), 5).unwrap(), "");
+    }
+
+    #[test]
+    fn fields_validate_their_values() {
+        let f = |kind| SettingsField {
+            key: "K",
+            label: "",
+            help: "",
+            kind,
+            default: "",
+            group: "",
+            choice_labels: &[],
+        };
+        assert!(f(FieldKind::Decimal { min: 0.5, max: 2.0 }).accepts("1.2"));
+        assert!(!f(FieldKind::Decimal { min: 0.5, max: 2.0 }).accepts("wide"));
+        assert!(!f(FieldKind::Decimal { min: 0.5, max: 2.0 }).accepts("9"));
+        assert!(f(FieldKind::Size).accepts("2560x1080"));
+        assert!(!f(FieldKind::Size).accepts("2560"));
+        assert!(f(FieldKind::Size).accepts(""), "empty = engine default");
+        assert!(!f(FieldKind::Choice(&["", "fxaa"])).accepts("1"));
     }
 }

@@ -161,7 +161,98 @@ fn load_config() -> Result<Config, String> {
     load().map(|(c, _)| c).map_err(|e| format!("{e:#}"))
 }
 
-#[tauri::command]
+/// Store the active card (empty = the classic card) and return the config
+/// as it is now.
+fn set_memcard(path: PathBuf) -> Result<Config, String> {
+    Config::update(|c| {
+        c.paths.memcard = path;
+        Ok(c.clone())
+    })
+    .map_err(|e| format!("{e:#}"))
+}
+
+/// The game holds the active card open and writes to it: switching,
+/// renaming, deleting or restoring it under a running game loses saves.
+fn card_in_use(config: &Config, card: &Path) -> Result<(), String> {
+    if crate::game::running() && config.paths.active_memcard() == card {
+        return Err("the game is running on this card - quit the game first".into());
+    }
+    Ok(())
+}
+
+/// One automatic backup of a card (made before each launch).
+#[derive(Serialize, Debug)]
+pub struct CardBackupDto {
+    /// File name inside the backups folder; the handle for a restore.
+    file: String,
+    /// Unix seconds the backup was taken.
+    taken: u64,
+    size: u64,
+    /// Save folders on the backed-up card.
+    saves: Vec<String>,
+    data_bytes: u64,
+}
+
+/// The automatic backups of the card `name`, newest first.
+#[tauri::command(async)]
+pub fn card_backups(name: String) -> Result<Vec<CardBackupDto>, String> {
+    let config = load_config()?;
+    let stem = sanitize_name(&name);
+    let dir = s2x3_engines::backups_dir(&config.paths.saves);
+    let mut out: Vec<CardBackupDto> = s2x3_engines::card_backups(&dir, &stem)
+        .into_iter()
+        .map(|(taken, path)| {
+            let contents = card_contents(&path).ok();
+            CardBackupDto {
+                file: path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or_default()
+                    .to_string(),
+                taken,
+                size: std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0),
+                saves: contents
+                    .as_ref()
+                    .map(|c| {
+                        c.entries
+                            .iter()
+                            .filter(|e| e.is_dir)
+                            .map(|e| e.name.clone())
+                            .collect()
+                    })
+                    .unwrap_or_default(),
+                data_bytes: contents.map(|c| c.data_bytes).unwrap_or(0),
+            }
+        })
+        .collect();
+    out.reverse();
+    Ok(out)
+}
+
+/// Put the backup `file` back as the card `name`. The card's current state
+/// is backed up first, so a restore can itself be undone.
+#[tauri::command(async)]
+pub fn card_restore(name: String, file: String) -> Result<Vec<CardProfile>, String> {
+    let config = load_config()?;
+    let stem = sanitize_name(&name);
+    let dir = s2x3_engines::backups_dir(&config.paths.saves);
+    let src = s2x3_engines::card_backups(&dir, &stem)
+        .into_iter()
+        .map(|(_, p)| p)
+        .find(|p| p.file_name().and_then(|n| n.to_str()) == Some(file.as_str()))
+        .ok_or_else(|| format!("backup not found: {file}"))?;
+    // A deleted card comes back in the cards folder.
+    let dst = resolve_card(&config, &name).or_else(|_| card_path(&config, &name))?;
+    card_in_use(&config, &dst)?;
+    s2x3_engines::backup_memcard(&config.paths.saves, &dst).map_err(|e| format!("{e:#}"))?;
+    if let Some(parent) = dst.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
+    }
+    std::fs::copy(&src, &dst).map_err(|e| format!("restore {}: {e}", dst.display()))?;
+    Ok(list_profiles(&config))
+}
+
+#[tauri::command(async)]
 pub fn save_profiles() -> Result<Vec<CardProfile>, String> {
     let config = load_config()?;
     Ok(list_profiles(&config))
@@ -194,7 +285,7 @@ fn resolve_card(config: &Config, name: &str) -> Result<PathBuf, String> {
     Err(format!("card not found: {name}"))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn card_new(name: String) -> Result<Vec<CardProfile>, String> {
     let config = load_config()?;
     let path = card_path(&config, &name)?;
@@ -209,11 +300,11 @@ pub fn card_new(name: String) -> Result<Vec<CardProfile>, String> {
     Ok(list_profiles(&config))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn card_duplicate(name: String) -> Result<Vec<CardProfile>, String> {
     let config = load_config()?;
     let src = resolve_card(&config, &name)?;
-    let dst = card_path(&config, &format!("{name} (Kopie)"))?;
+    let dst = card_path(&config, &format!("{name} (copy)"))?;
     if dst.exists() {
         return Err(format!("profile exists: {}", dst.display()));
     }
@@ -224,10 +315,11 @@ pub fn card_duplicate(name: String) -> Result<Vec<CardProfile>, String> {
     Ok(list_profiles(&config))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn card_rename(name: String, new_name: String) -> Result<Vec<CardProfile>, String> {
     let mut config = load_config()?;
     let src = resolve_card(&config, &name)?;
+    card_in_use(&config, &src)?;
     let dst = card_path(&config, &new_name)?;
     if dst.exists() {
         return Err(format!("profile exists: {}", dst.display()));
@@ -241,39 +333,41 @@ pub fn card_rename(name: String, new_name: String) -> Result<Vec<CardProfile>, S
     let is_default_active = config.paths.memcard.as_os_str().is_empty()
         && src == config.paths.saves.join("ssx3-mc0.ps2");
     if config.paths.memcard == src || is_default_active {
-        config.paths.memcard = dst.clone();
-        config.save().map_err(|e| format!("{e:#}"))?;
+        config = set_memcard(dst.clone())?;
     }
     Ok(list_profiles(&config))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn card_delete(name: String) -> Result<Vec<CardProfile>, String> {
     let mut config = load_config()?;
     let path = resolve_card(&config, &name)?;
+    card_in_use(&config, &path)?;
+    // Deleting is final in the list, not on disk: the last state stays in
+    // the automatic backups.
+    let _ = s2x3_engines::backup_memcard(&config.paths.saves, &path);
     std::fs::remove_file(&path).map_err(|e| format!("delete: {e}"))?;
     // Deleting the active card falls back to the classic default.
     if config.paths.memcard == path {
-        config.paths.memcard = PathBuf::new();
-        config.save().map_err(|e| format!("{e:#}"))?;
+        config = set_memcard(PathBuf::new())?;
     }
     Ok(list_profiles(&config))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn card_activate(name: String) -> Result<Vec<CardProfile>, String> {
-    let mut config = load_config()?;
+    let config = load_config()?;
     let path = resolve_card(&config, &name)?;
-    config.paths.memcard = path;
-    config.save().map_err(|e| format!("{e:#}"))?;
+    card_in_use(&config, &config.paths.active_memcard())?;
+    let config = set_memcard(path)?;
     Ok(list_profiles(&config))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn card_activate_default() -> Result<Vec<CardProfile>, String> {
-    let mut config = load_config()?;
-    config.paths.memcard = PathBuf::new();
-    config.save().map_err(|e| format!("{e:#}"))?;
+    let config = load_config()?;
+    card_in_use(&config, &config.paths.active_memcard())?;
+    let config = set_memcard(PathBuf::new())?;
     Ok(list_profiles(&config))
 }
 
@@ -381,7 +475,7 @@ pub async fn card_import_file(
 
 /// The SHA-256 fingerprint (16 hex chars) of a card image, shown after an
 /// import so it can be compared with the sender's.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn card_hash(name: String) -> Result<String, String> {
     let path = resolve_card(&load_config()?, &name)?;
     let bytes = std::fs::read(&path).map_err(|e| format!("read {}: {e}", path.display()))?;
@@ -390,7 +484,7 @@ pub fn card_hash(name: String) -> Result<String, String> {
 
 /// The whole card as a copyable payload string (no URL, no server):
 /// `n=<name>&h=<sha8>&d=<gzip+base64>` — a 8 MB card packs into ~58 KB.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn card_hash_copy(name: String) -> Result<String, String> {
     let path = resolve_card(&load_config()?, &name)?;
     let bytes = std::fs::read(&path).map_err(|e| format!("read {}: {e}", path.display()))?;
@@ -405,7 +499,7 @@ pub fn card_hash_copy(name: String) -> Result<String, String> {
 
 /// Import a card from a pasted payload string (`…&d=…`), a full link with a
 /// fragment, or a file path to a `.ps2.gz`/`.ps2`.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn card_import(payload: String, name: Option<String>) -> Result<Vec<CardProfile>, String> {
     let (data, suggested) = decode_payload(&payload)?;
     let config = load_config()?;

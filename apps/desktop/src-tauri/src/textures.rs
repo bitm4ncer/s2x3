@@ -7,6 +7,9 @@
 //! enabled.
 
 use s2x3_core::textures::{self as tx, MergeReport, PackEntry, MANIFEST};
+use s2x3_core::Config;
+
+use crate::err;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -99,7 +102,8 @@ fn write_manifest_if_missing(dir: &Path) {
 /// Generate the `xbox-buttons` pack from the texture dump: patch the two
 /// known atlases with the launcher's own glyphs (no game art in the repo —
 /// the input atlas stays in the dump, the output stays on this machine),
-/// manifest it, enable it while the user wants Xbox prompts, merge.
+/// manifest it, enable it while the user wants Xbox prompts, merge. Changes
+/// `config` without saving: call it through `Config::update`.
 pub fn generate_xbox_pack(config: &mut s2x3_core::Config) -> anyhow::Result<()> {
     let dir = config.paths.textures_packs().join("xbox-buttons");
     let out = dir.join("textures");
@@ -118,7 +122,6 @@ pub fn generate_xbox_pack(config: &mut s2x3_core::Config) -> anyhow::Result<()> 
     }
     config.textures.generated_xbox = true;
     merge_active(config)?;
-    config.save()?;
     Ok(())
 }
 
@@ -140,11 +143,13 @@ fn merge_active(config: &s2x3_core::Config) -> anyhow::Result<MergeReport> {
 }
 
 fn pack_dtos(config: &s2x3_core::Config) -> Vec<TexturePackDto> {
-    let conflicts = tx::conflicts(
+    let conflicts: std::collections::HashSet<String> = tx::conflicts(
         &config.paths.textures_packs(),
         &config.textures.enabled,
         &config.textures.priority,
-    );
+    )
+    .into_iter()
+    .collect();
     tx::list(&config.paths.textures_packs())
         .iter()
         // An empty folder without a manifest is leftover work (a failed
@@ -152,7 +157,13 @@ fn pack_dtos(config: &s2x3_core::Config) -> Vec<TexturePackDto> {
         .filter(|e| e.pack.is_some() || e.texture_count > 0)
         .map(|e| {
             let enabled = config.textures.enabled.get(&e.id).copied();
-            let conflict_count = conflict_hits(e, &conflicts);
+            // Only an enabled pack can overlap; skip the folder read for
+            // the rest and when nothing overlaps at all.
+            let conflict_count = if conflicts.is_empty() || enabled != Some(true) {
+                0
+            } else {
+                conflict_hits(e, &conflicts)
+            };
             dto_from(e, enabled, conflict_count)
         })
         .collect()
@@ -262,11 +273,16 @@ fn status_dto(config: &s2x3_core::Config) -> TexturesStatusDto {
             .unwrap_or_default()
             .to_string(),
         hd_count,
-        hd_enabled: config.textures.enabled.get("hd-upscale").copied().unwrap_or(false),
+        hd_enabled: config
+            .textures
+            .enabled
+            .get("hd-upscale")
+            .copied()
+            .unwrap_or(false),
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn textures_status() -> Result<TexturesStatusDto, String> {
     let (config, _) = crate::load().map_err(|e| format!("{e:#}"))?;
     Ok(status_dto(&config))
@@ -275,7 +291,7 @@ pub fn textures_status() -> Result<TexturesStatusDto, String> {
 /// How many of the pack's texture files are claimed by another enabled pack
 /// too — counted on the actual file stems, so it works for packs whose
 /// manifest lists no targets.
-fn conflict_hits(e: &PackEntry, conflicts: &[String]) -> usize {
+fn conflict_hits(e: &PackEntry, conflicts: &std::collections::HashSet<String>) -> usize {
     let Some(p) = &e.pack else {
         return 0;
     };
@@ -284,7 +300,7 @@ fn conflict_hits(e: &PackEntry, conflicts: &[String]) -> usize {
             rd.flatten()
                 .filter_map(|f| {
                     let stem = f.path().file_stem()?.to_str()?.to_ascii_lowercase();
-                    conflicts.iter().any(|h| h == &stem).then_some(())
+                    conflicts.contains(&stem).then_some(())
                 })
                 .count()
         })
@@ -312,39 +328,72 @@ pub async fn textures_pick_import_folder() -> Result<Vec<TexturePackDto>, String
     textures_import(picked.path().display().to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn textures_list() -> Result<Vec<TexturePackDto>, String> {
     let (config, _) = crate::load().map_err(|e| format!("{e:#}"))?;
     Ok(pack_dtos(&config))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn textures_import(path: String) -> Result<Vec<TexturePackDto>, String> {
-    let (config, _) = crate::load().map_err(|e| format!("{e:#}"))?;
-    tx::import(Path::new(&path), &config.paths.textures_packs(), false)
-        .map_err(|e| format!("{e:#}"))?;
-    merge_active(&config).map_err(|e| format!("{e:#}"))?;
-    config.save().map_err(|e| format!("{e:#}"))?;
+    let config = Config::update(|config| {
+        tx::import(Path::new(&path), &config.paths.textures_packs(), false)?;
+        merge_active(config)?;
+        Ok(config.clone())
+    })
+    .map_err(err)?;
     Ok(pack_dtos(&config))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn textures_remove(id: String) -> Result<Vec<TexturePackDto>, String> {
-    let (mut config, _) = crate::load().map_err(|e| format!("{e:#}"))?;
-    tx::remove(&config.paths.textures_packs(), &id).map_err(|e| format!("{e:#}"))?;
-    config.textures.enabled.remove(&id);
-    config.textures.priority.retain(|p| p != &id);
-    merge_active(&config).map_err(|e| format!("{e:#}"))?;
-    config.save().map_err(|e| format!("{e:#}"))?;
+    let config = Config::update(|config| {
+        tx::remove(&config.paths.textures_packs(), &id)?;
+        config.textures.enabled.remove(&id);
+        config.textures.priority.retain(|p| p != &id);
+        merge_active(config)?;
+        Ok(config.clone())
+    })
+    .map_err(err)?;
     Ok(pack_dtos(&config))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn textures_toggle(id: String, enabled: bool) -> Result<Vec<TexturePackDto>, String> {
-    let (mut config, _) = crate::load().map_err(|e| format!("{e:#}"))?;
-    config.textures.enabled.insert(id.clone(), enabled);
-    merge_active(&config).map_err(|e| format!("{e:#}"))?;
-    config.save().map_err(|e| format!("{e:#}"))?;
+    let config = Config::update(|config| {
+        if enabled {
+            // Records the pack's place in the order the first time.
+            tx::enable_and_merge(config, &id)?;
+        } else {
+            config.textures.enabled.insert(id.clone(), false);
+            merge_active(config)?;
+        }
+        Ok(config.clone())
+    })
+    .map_err(err)?;
+    Ok(pack_dtos(&config))
+}
+
+/// Move the pack `id` one place up or down in the order that decides which
+/// pack wins a texture two of them replace.
+#[tauri::command(async)]
+pub fn textures_move(id: String, up: bool) -> Result<Vec<TexturePackDto>, String> {
+    let config = Config::update(|config| {
+        let order = &mut config.textures.priority;
+        if !order.iter().any(|p| p == &id) {
+            order.push(id.clone());
+        }
+        let at = order.iter().position(|p| p == &id).unwrap_or(0);
+        let to = if up {
+            at.saturating_sub(1)
+        } else {
+            (at + 1).min(order.len() - 1)
+        };
+        order.swap(at, to);
+        merge_active(config)?;
+        Ok(config.clone())
+    })
+    .map_err(err)?;
     Ok(pack_dtos(&config))
 }
 
@@ -354,7 +403,7 @@ static EXTRACT_RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::Atomi
 /// Run the offline extraction in the background: on ISO change, read every
 /// texture from the disc into `paths.textures/dump` (no game start), then
 /// (re)generate the xbox-buttons pack. Emits `textures-extract` events.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn textures_extract(app: tauri::AppHandle) -> Result<String, String> {
     use std::sync::atomic::Ordering;
     if EXTRACT_RUNNING.swap(true, Ordering::SeqCst) {
@@ -370,7 +419,7 @@ pub fn textures_extract(app: tauri::AppHandle) -> Result<String, String> {
         };
         emit("running", "Reading textures from the disc …");
         let r = (|| -> anyhow::Result<String> {
-            let (mut config, _) = crate::load()?;
+            let (config, _) = crate::load()?;
             if !config.paths.iso.is_file() {
                 anyhow::bail!(
                     "disc image not found: {} — set the disc image first",
@@ -406,24 +455,29 @@ pub fn textures_extract(app: tauri::AppHandle) -> Result<String, String> {
             stop.store(true, Ordering::Relaxed);
             let _ = monitor.join();
             let summary = extracted?;
-            config.textures.iso_marker = current;
-            if let Some((size, mtime)) = iso_stamp(&config.paths.iso) {
-                config.textures.iso_size = size;
-                config.textures.iso_mtime = mtime;
-            }
-            let count = tx::texture_files(&config.paths.textures_dump());
-            config.textures.dump_count = count;
-            config.textures.dump_read_at = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map(|d| d.as_secs())
-                .unwrap_or(0);
+            let stamp = iso_stamp(&config.paths.iso);
+            let count = tx::texture_files(&dump);
             emit("progress", "Patching Xbox button prompts …");
-            generate_xbox_pack(&mut config)?;
-            config.save()?;
+            // The read took minutes: apply its result to the config as it
+            // is now, not as it was when the job started.
+            Config::update(|config| {
+                config.textures.iso_marker = current;
+                if let Some((size, mtime)) = stamp {
+                    config.textures.iso_size = size;
+                    config.textures.iso_mtime = mtime;
+                }
+                config.textures.dump_count = count;
+                config.textures.dump_read_at = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0);
+                generate_xbox_pack(config)
+            })?;
             Ok(format!("{summary} - {count} textures"))
         })();
         match r {
             Ok(summary) => emit("done", &summary),
+            Err(e) if e.to_string() == "cancelled" => emit("cancelled", "Reading cancelled"),
             Err(e) => emit("error", &format!("{e:#}")),
         }
         EXTRACT_RUNNING.store(false, Ordering::SeqCst);
@@ -432,7 +486,7 @@ pub fn textures_extract(app: tauri::AppHandle) -> Result<String, String> {
 }
 
 /// Run the ESRGAN upscale in the background; emits `textures-upscale`.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn textures_upscale(app: tauri::AppHandle) -> Result<String, String> {
     static RUNNING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     use std::sync::atomic::Ordering;
@@ -449,18 +503,19 @@ pub fn textures_upscale(app: tauri::AppHandle) -> Result<String, String> {
         };
         emit("running", "Upscaling textures …");
         let r = (|| -> anyhow::Result<String> {
-            let (mut config, _) = crate::load()?;
+            let (config, _) = crate::load()?;
             let mut on_line = |line: &str| emit("progress", line);
             let pack = tx::run_upscale_streaming(&config, &mut on_line)?;
             emit("progress", "Activating the HD pack …");
-            // Enable BEFORE merging: the merge only copies enabled packs, so
-            // merging first would ship an active set without the HD files.
-            tx::enable_and_merge(&mut config, "hd-upscale")?;
-            config.save()?;
+            // The upscale ran for an hour or more: enable the pack in the
+            // config as it is now. Enable BEFORE merging: the merge only
+            // takes enabled packs.
+            Config::update(|config| tx::enable_and_merge(config, "hd-upscale"))?;
             Ok(pack.display().to_string())
         })();
         match r {
             Ok(p) => emit("done", &p),
+            Err(e) if e.to_string() == "cancelled" => emit("cancelled", "Upscale cancelled"),
             Err(e) => emit("error", &format!("{e:#}")),
         }
         RUNNING.store(false, Ordering::SeqCst);
@@ -470,42 +525,31 @@ pub fn textures_upscale(app: tauri::AppHandle) -> Result<String, String> {
 
 /// Whether re-reading the disc makes sense: no dump yet, the ISO fingerprint
 /// changed, or an earlier read stopped halfway.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn textures_dump_stale() -> Result<bool, String> {
     let (config, _) = crate::load().map_err(|e| format!("{e:#}"))?;
     Ok(status_dto(&config).needs_read)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn textures_open_folder(id: String) -> Result<(), String> {
-    let (config, _) = crate::load().map_err(|e| format!("{e:#}"))?;
+    let (config, _) = crate::load().map_err(err)?;
     let dir: PathBuf = if id.is_empty() {
         config.paths.textures_dump()
     } else {
+        // A pack id is one folder name; anything else would open (and
+        // create) a folder outside the pack store.
+        let is_name = !id.starts_with('.')
+            && id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'));
+        if !is_name {
+            return Err(format!("`{id}` is not a pack name"));
+        }
         config.paths.textures_packs().join(&id)
     };
     std::fs::create_dir_all(&dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
-    #[cfg(target_os = "windows")]
-    let mut cmd = {
-        let mut c = std::process::Command::new("explorer");
-        c.arg(&dir);
-        c
-    };
-    #[cfg(target_os = "macos")]
-    let mut cmd = {
-        let mut c = std::process::Command::new("open");
-        c.arg(&dir);
-        c
-    };
-    #[cfg(target_os = "linux")]
-    let mut cmd = {
-        let mut c = std::process::Command::new("xdg-open");
-        c.arg(&dir);
-        c
-    };
-    cmd.spawn()
-        .map_err(|e| format!("open {}: {e}", dir.display()))?;
-    Ok(())
+    crate::open_in_file_manager(&dir)
 }
 
 #[cfg(test)]
@@ -627,7 +671,11 @@ kind = \"own-art\"
         fs::create_dir_all(packs.join("hd-upscale")).unwrap();
         fs::create_dir_all(packs.join("good").join("textures")).unwrap();
         fs::write(packs.join("good").join(MANIFEST), PACK).unwrap();
-        fs::write(packs.join("good").join("textures/aaaaaaaaaaaaaaaa.png"), b"x").unwrap();
+        fs::write(
+            packs.join("good").join("textures/aaaaaaaaaaaaaaaa.png"),
+            b"x",
+        )
+        .unwrap();
 
         let list = pack_dtos(&c);
         assert_eq!(list.len(), 1);

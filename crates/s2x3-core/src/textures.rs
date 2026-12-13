@@ -1,6 +1,6 @@
 //! Texture packs: manifest parsing and listing.
 //!
-//! Spec: docs/superpowers/specs/2026-11-26-texture-packs-design.md â€” a pack
+//! Spec: docs/superpowers/specs/2026-11-26-texture-packs-design.md — a pack
 //! is a folder with `manifest.toml` and `textures/<hash>.png` files. Hash
 //! names are 16 lowercase hex digits (the engine's `pack::name` output).
 
@@ -41,7 +41,7 @@ pub struct PackManifest {
     /// Engine commit the pack was built against (staleness check).
     #[serde(default)]
     pub engine_commit: Option<String>,
-    /// Hash (16 hex digits) â†’ human label of what the texture shows.
+    /// Hash (16 hex digits) → human label of what the texture shows.
     #[serde(default)]
     pub targets: BTreeMap<String, String>,
 }
@@ -79,17 +79,14 @@ fn valid_hash(stem: &str) -> bool {
     stem.len() == 16 && stem.chars().all(|c| c.is_ascii_hexdigit())
 }
 
+fn is_png(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|x| x.eq_ignore_ascii_case("png"))
+}
+
 fn png_count(textures_dir: &Path) -> usize {
     std::fs::read_dir(textures_dir)
-        .map(|rd| {
-            rd.flatten()
-                .filter(|f| {
-                    f.path()
-                        .extension()
-                        .is_some_and(|x| x.eq_ignore_ascii_case("png"))
-                })
-                .count()
-        })
+        .map(|rd| rd.flatten().filter(|f| is_png(&f.path())).count())
         .unwrap_or(0)
 }
 
@@ -99,23 +96,30 @@ pub fn texture_files(dir: &Path) -> usize {
     png_count(dir)
 }
 
-/// Stems of the pack's `textures/*.png` that are not valid engine hashes.
-fn bad_hash_names(dir: &Path) -> Vec<String> {
-    std::fs::read_dir(dir.join("textures"))
-        .map(|rd| {
-            rd.flatten()
-                .filter_map(|f| {
-                    let p = f.path();
-                    let stem = p.file_stem()?.to_str()?.to_string();
-                    (!valid_hash(&stem)).then_some(stem)
-                })
-                .collect()
-        })
-        .unwrap_or_default()
+/// One read of a pack's `textures/` folder: how many PNGs it holds and which
+/// file stems are not valid engine hashes. An HD pack has thousands of
+/// files, so the listing reads each folder once.
+fn scan_textures(dir: &Path) -> (usize, Vec<String>) {
+    let mut count = 0;
+    let mut bad = Vec::new();
+    if let Ok(rd) = std::fs::read_dir(dir.join("textures")) {
+        for f in rd.flatten() {
+            let p = f.path();
+            if is_png(&p) {
+                count += 1;
+            }
+            if let Some(stem) = p.file_stem().and_then(|s| s.to_str()) {
+                if !valid_hash(stem) {
+                    bad.push(stem.to_string());
+                }
+            }
+        }
+    }
+    (count, bad)
 }
 
 /// List the packs in `packs_dir`, sorted by id. Folders that are not usable
-/// packs come back with `error` set and `pack: None` â€” they are shown, never
+/// packs come back with `error` set and `pack: None` — they are shown, never
 /// hidden, and never modified by listing.
 pub fn list(packs_dir: &Path) -> Vec<PackEntry> {
     let mut out = Vec::new();
@@ -132,10 +136,10 @@ pub fn list(packs_dir: &Path) -> Vec<PackEntry> {
             .and_then(|n| n.to_str())
             .unwrap_or_default()
             .to_string();
-        let texture_count = png_count(&dir.join("textures"));
+        let (texture_count, mut bad) = scan_textures(&dir);
         match read_manifest(&dir) {
             Ok(manifest) => {
-                let bad = bad_hash_names(&dir);
+                bad.truncate(8); // enough to name the problem
                 let error = if bad.is_empty() {
                     None
                 } else {
@@ -348,6 +352,17 @@ pub fn engine_binary(config: &crate::Config) -> PathBuf {
     config.engine.root.join("dist").join(exe)
 }
 
+/// Job kinds in the process registry ([`crate::proc`]).
+pub const JOB_EXTRACT: &str = "textures-read";
+pub const JOB_UPSCALE: &str = "textures-upscale";
+
+/// The last lines of a failed tool's stderr, for the error message.
+fn stderr_tail(text: &str) -> String {
+    let mut tail: Vec<&str> = text.lines().rev().take(3).collect();
+    tail.reverse();
+    tail.join(" | ")
+}
+
 /// Run the offline extraction (`ssx3 dump-textures`) against the configured
 /// ISO into `paths.textures/dump`. Needs an engine with `dump-textures`
 /// support; the error names the binary when it is missing.
@@ -362,31 +377,35 @@ pub fn run_extract(config: &crate::Config) -> Result<String> {
     }
     let out = config.paths.textures_dump();
     std::fs::create_dir_all(&out).with_context(|| format!("create {}", out.display()))?;
-    let res = std::process::Command::new(&bin)
-        .arg("dump-textures")
+    let mut cmd = std::process::Command::new(&bin);
+    cmd.arg("dump-textures")
         .arg("--iso")
         .arg(&config.paths.iso)
         .arg("--out")
         .arg(&out)
-        .output()
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    crate::proc::prepare(&mut cmd);
+    let child = cmd
+        .spawn()
         .with_context(|| format!("run {} dump-textures", bin.display()))?;
+    let pid = child.id();
+    crate::proc::register(JOB_EXTRACT, pid);
+    // `wait_with_output` drains both pipes while it waits.
+    let res = child.wait_with_output();
+    crate::proc::unregister(JOB_EXTRACT, pid);
+    let res = res.with_context(|| format!("run {} dump-textures", bin.display()))?;
+    if crate::proc::take_cancelled(JOB_EXTRACT) {
+        anyhow::bail!("cancelled");
+    }
     if !res.status.success() {
-        let tail = String::from_utf8_lossy(&res.stderr);
-        let mut tail = tail
-            .lines()
-            .rev()
-            .take(3)
-            .collect::<Vec<_>>()
-            .iter()
-            .map(|s| s.to_string())
-            .collect::<Vec<_>>();
-        tail.reverse();
+        let tail = stderr_tail(&String::from_utf8_lossy(&res.stderr));
         anyhow::bail!(
             "dump-textures failed: {}",
             if tail.is_empty() {
                 format!("exit code {:?}", res.status.code())
             } else {
-                tail.join(" | ")
+                tail
             }
         );
     }
@@ -415,7 +434,7 @@ pub fn conflicts(
         if let Ok(rd) = std::fs::read_dir(tex_dir) {
             for f in rd.flatten() {
                 let p = f.path();
-                if p.extension().is_some_and(|x| x.eq_ignore_ascii_case("png")) {
+                if is_png(&p) {
                     if let Some(stem) = p.file_stem().and_then(|s| s.to_str()) {
                         *claim.entry(stem.to_ascii_lowercase()).or_default() += 1;
                     }
@@ -582,54 +601,85 @@ fn run_tool(
     what: &str,
     on_line: &mut dyn FnMut(&str),
 ) -> Result<()> {
-    use std::io::Read;
-    let mut child = match cmd
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped())
-        .spawn()
-    {
+    use std::io::BufRead;
+    cmd.stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    crate::proc::prepare(&mut cmd);
+    let mut child = match cmd.spawn() {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
             anyhow::bail!("python not found - install Python 3 (the engine setup needs it too)")
         }
         Err(e) => return Err(anyhow::Error::new(e).context("start python")),
         Ok(c) => c,
     };
+    let pid = child.id();
+    crate::proc::register(JOB_UPSCALE, pid);
+    // Read stderr while the tool runs. Left unread, a tool that writes more
+    // than one pipe buffer of warnings (Real-ESRGAN reports its progress
+    // there) blocks on the write and the job never ends.
+    let stderr = child.stderr.take().map(|mut err| {
+        std::thread::spawn(move || {
+            let mut text = String::new();
+            let mut buf = [0u8; 8192];
+            while let Ok(n) = err.read(&mut buf) {
+                if n == 0 {
+                    break;
+                }
+                text.push_str(&String::from_utf8_lossy(&buf[..n]));
+                // Only the tail is ever shown.
+                if text.len() > 64 * 1024 {
+                    let cut = text.len() - 16 * 1024;
+                    let cut = (cut..text.len())
+                        .find(|i| text.is_char_boundary(*i))
+                        .unwrap_or(text.len());
+                    text.drain(..cut);
+                }
+            }
+            text
+        })
+    });
     if let Some(out) = child.stdout.take() {
-        use std::io::BufRead;
         for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
             on_line(&line);
         }
     }
-    let status = child.wait().context("wait for python")?;
+    let status = child.wait();
+    crate::proc::unregister(JOB_UPSCALE, pid);
+    let tail = stderr.and_then(|t| t.join().ok()).unwrap_or_default();
+    let status = status.context("wait for python")?;
+    if crate::proc::take_cancelled(JOB_UPSCALE) {
+        anyhow::bail!("cancelled");
+    }
     if !status.success() {
-        let mut tail = String::new();
-        if let Some(mut err) = child.stderr.take() {
-            let _ = err.read_to_string(&mut tail);
-        }
-        let recent: Vec<&str> = tail.lines().rev().take(3).collect();
-        let recent: Vec<String> = recent.into_iter().rev().map(|s| s.to_string()).collect();
-        anyhow::bail!("{what} failed ({status:?}): {}", recent.join("\n"));
+        anyhow::bail!("{what} failed ({status:?}): {}", stderr_tail(&tail));
     }
     Ok(())
 }
 
-/// A stable marker for the configured ISO: its size and sha1, streamed.
-/// Used to decide whether the offline extraction has to run again.
+/// A marker for the configured ISO: its size and the sha1 of its first
+/// megabytes (volume descriptors, `SYSTEM.CNF`, the start of the data).
+/// Enough to tell two discs apart, without reading gigabytes on every
+/// extraction; "did this file change" is the size + mtime stamp's job.
 pub fn iso_marker(config: &crate::Config) -> Result<String> {
     use sha1::{Digest, Sha1};
+    const HEAD: usize = 16 * 1024 * 1024;
     let path = &config.paths.iso;
     let mut f = std::fs::File::open(path).with_context(|| format!("read {}", path.display()))?;
+    let len = f
+        .metadata()
+        .with_context(|| format!("read {}", path.display()))?
+        .len();
     let mut hasher = Sha1::new();
-    let mut buf = [0u8; 1024 * 1024];
-    let mut len: u64 = 0;
-    loop {
+    let mut buf = vec![0u8; 1024 * 1024];
+    let mut read = 0usize;
+    while read < HEAD {
         let n = f
             .read(&mut buf)
             .with_context(|| format!("read {}", path.display()))?;
         if n == 0 {
             break;
         }
-        len += n as u64;
+        read += n;
         hasher.update(&buf[..n]);
     }
     Ok(format!(
@@ -652,8 +702,8 @@ pub struct MergeReport {
     pub conflicts: Vec<String>,
 }
 
-/// Rebuild the `active` merge folder from the enabled packs: copied files of
-/// every enabled pack, in `priority` order (earlier wins a hash), remaining
+/// Rebuild the `active` merge folder from the enabled packs: the files of
+/// every enabled pack (hard links, see [`link_or_copy`]), in `priority` order (earlier wins a hash), remaining
 /// ids after that in sort order. The folder is rebuilt from scratch each
 /// time, so a stale or corrupted `active` heals on the next merge.
 pub fn merge(
@@ -687,7 +737,7 @@ pub fn merge(
     ));
     let _ = std::fs::remove_dir_all(&staging);
     std::fs::create_dir_all(&staging).with_context(|| format!("create {}", staging.display()))?;
-    let mut seen: Vec<String> = Vec::new();
+    let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut conflicts: Vec<String> = Vec::new();
     let mut files: u32 = 0;
     for entry in &order {
@@ -701,24 +751,20 @@ pub fn merge(
         };
         for f in rd.flatten() {
             let path = f.path();
-            if !path
-                .extension()
-                .is_some_and(|x| x.eq_ignore_ascii_case("png"))
-            {
+            if !is_png(&path) {
                 continue;
             }
             let stem = match path.file_stem().and_then(|s| s.to_str()) {
                 Some(s) => s.to_ascii_lowercase(),
                 None => continue,
             };
-            if seen.iter().any(|h| h == &stem) {
-                conflicts.push(stem.clone());
+            if !seen.insert(stem.clone()) {
+                conflicts.push(stem);
                 continue;
             }
-            seen.push(stem.clone());
             let dst = staging.join(format!("{stem}.png"));
-            std::fs::copy(&path, &dst)
-                .with_context(|| format!("copy {} into the active set", path.display()))?;
+            link_or_copy(&path, &dst)
+                .with_context(|| format!("add {} to the active set", path.display()))?;
             files += 1;
         }
     }
@@ -756,6 +802,17 @@ pub fn merge(
     Ok(MergeReport { files, conflicts })
 }
 
+/// Put `src` into the active set as `dst`: a hard link where the file
+/// system allows it (same volume: instant, no second copy on disk), a copy
+/// otherwise. The engine only reads these files; packs are replaced as whole
+/// folders, never edited in place.
+fn link_or_copy(src: &Path, dst: &Path) -> std::io::Result<()> {
+    if std::fs::hard_link(src, dst).is_ok() {
+        return Ok(());
+    }
+    std::fs::copy(src, dst).map(|_| ())
+}
+
 /// Enable the pack `id` and rebuild the active set — the pack's order entry
 /// („first activated wins a shared hash") is recorded once. Thin over
 /// `merge`, but the one place UI and CLI must share so the enable semantics
@@ -774,7 +831,7 @@ pub fn enable_and_merge(config: &mut crate::Config, id: &str) -> Result<MergeRep
 }
 
 /// Value for `SSX3_TEX_REPLACE`: the active merge folder when it holds at
-/// least one replacement, else `"0"` (explicitly off â€” the engine's default
+/// least one replacement, else `"0"` (explicitly off — the engine's default
 /// `textures/replace` folder must never apply behind the launcher's back).
 pub fn launch_replace_env(config: &crate::Config) -> String {
     let active = config.paths.textures_active();
@@ -797,7 +854,7 @@ kind = \"upscale\"
 /// becomes the `xbox-buttons` pack toggle, and a filled legacy
 /// `paths.texreplace` folder is imported as the `texreplace-import` pack
 /// (derived content: local-only, kind `upscale`). Returns `Ok(true)` when
-/// the config changed; idempotent â€” a second run changes nothing.
+/// the config changed; idempotent — a second run changes nothing.
 pub fn migrate_legacy(config: &mut crate::Config) -> Result<bool> {
     if config.textures.legacy_migrated {
         return Ok(false);

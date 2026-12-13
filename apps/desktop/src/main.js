@@ -6,20 +6,99 @@ const forcedSetup = () =>
   location.search.includes("setup") || localStorage.getItem("setupPreview") === "1";
 let state = null;
 let saveTimer = null;
-function toast(text, bad = false) {
+/* Notices. Plain ones fade; errors stay until dismissed (they are usually
+   the one thing the player has to read) and can carry an action. */
+function toast(text, bad = false, action = null) {
   const el = $("toast");
-  el.textContent = text;
-  el.classList.toggle("bad", bad);
-  el.classList.add("show");
   clearTimeout(toast._t);
-  toast._t = setTimeout(() => el.classList.remove("show"), 3200);
+  el.innerHTML = "";
+  const msg = document.createElement("span");
+  msg.className = "toast-text";
+  msg.textContent = text;
+  el.append(msg);
+  if (action) {
+    const b = document.createElement("button");
+    b.className = "toast-action";
+    b.textContent = action.label;
+    b.addEventListener("click", (e) => {
+      e.stopPropagation();
+      action.run();
+    });
+    el.append(b);
+  }
+  if (bad) {
+    const x = document.createElement("button");
+    x.className = "toast-close";
+    x.setAttribute("aria-label", "Dismiss");
+    x.textContent = "×";
+    el.append(x);
+  }
+  el.classList.toggle("bad", bad);
+  el.classList.toggle("sticky", bad);
+  el.classList.add("show");
+  if (!bad) toast._t = setTimeout(() => el.classList.remove("show"), 3200);
 }
+
+/* In-app dialogs instead of prompt()/confirm(): those look foreign, block
+   the web view and are not available in every one. Each resolves with the
+   answer, or null/false when dismissed. */
+function openDialog({ title, body = "", input = null, ok = "OK", danger = false, content = null }) {
+  return new Promise((resolve) => {
+    const back = $("dialog");
+    const prev = document.activeElement;
+    back.innerHTML = `
+      <div class="dialog-box" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+        <h3 id="dialog-title">${escapeHtml(title)}</h3>
+        ${body ? `<p>${escapeHtml(body)}</p>` : ""}
+        ${input !== null ? `<input type="text" id="dialog-input" spellcheck="false" value="${escapeAttr(input)}">` : ""}
+        <div class="dialog-content"></div>
+        <div class="dialog-actions">
+          <button class="ghost small" data-cancel>${content && !ok ? "Close" : "Cancel"}</button>
+          ${ok ? `<button class="ghost small ${danger ? "danger" : "primary"}" data-ok>${escapeHtml(ok)}</button>` : ""}
+        </div>
+      </div>`;
+    if (content) back.querySelector(".dialog-content").append(content);
+    const field = back.querySelector("#dialog-input");
+    const done = (value) => {
+      back.hidden = true;
+      back.innerHTML = "";
+      document.removeEventListener("keydown", onKey, true);
+      prev?.focus?.();
+      resolve(value);
+    };
+    const accept = () => done(field ? field.value.trim() || null : true);
+    const dismiss = () => done(field ? null : false);
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        dismiss();
+      } else if (e.key === "Enter" && ok && e.target.tagName !== "BUTTON") {
+        e.preventDefault();
+        e.stopPropagation();
+        accept();
+      }
+    };
+    document.addEventListener("keydown", onKey, true);
+    back.querySelector("[data-cancel]").addEventListener("click", dismiss);
+    back.querySelector("[data-ok]")?.addEventListener("click", accept);
+    back.addEventListener("click", (e) => e.target === back && dismiss(), { once: false });
+    back.hidden = false;
+    back._close = dismiss;
+    (field ?? back.querySelector("[data-ok]") ?? back.querySelector("[data-cancel]")).focus();
+    field?.select();
+  });
+}
+const askText = (title, value = "", body = "") => openDialog({ title, body, input: value });
+const askConfirm = (title, body, ok = "OK", danger = false) =>
+  openDialog({ title, body, ok, danger });
+const dialogOpen = () => !$("dialog").hidden;
 
 /* Browser preview (`python3 -m http.server` in this folder): mock data so the
    UI can be styled without starting the engine. The desktop app always uses
    the real commands. */
 const mockState = {
   version: "0.0.1",
+  platform: "linux",
   config_path: "~/.config/s2x3/config.toml",
   engine_id: "ps2-rust",
   engine_name: "SSX 3 (PlayStation 2, Rust port)",
@@ -39,39 +118,60 @@ const mockState = {
     notes: [],
   },
   schema: [
-    { key: "SSX3_TICK_HZ", label: "Updates per second", help: "60 is the original; 120/144/240 for fast displays.", kind: "int", min: 60, max: 240, default: "60", choices: [] },
-    { key: "SSX3_RENDER_SCALE", label: "Internal resolution", help: "N times the game's resolution (1-8).", kind: "int", min: 1, max: 8, default: "1", choices: [] },
-    { key: "SSX3_ASPECT", label: "Aspect", help: "Fixed aspect instead of following the window.", kind: "choice", choices: ["", "4:3", "16:9", "stretch"], default: "", min: null, max: null },
-    { key: "SSX3_FOV", label: "Field of view", help: "Relative to the game's FOV (1.2 = 20% wider).", kind: "text", default: "1.0", choices: [], min: null, max: null },
-    { key: "SSX3_ANISO", label: "Anisotropic filtering", help: "1 (off) to 16, for mipmapped textures.", kind: "int", min: 1, max: 16, default: "16", choices: [] },
-    { key: "SSX3_SKIP_MOVIES", label: "Skip intro movies", help: "Skip the EA, THX and intro movies.", kind: "bool", default: "0", choices: [], min: null, max: null },
-    { key: "SSX3_FULLSCREEN", label: "Fullscreen", help: "Start borderless (F11 toggles).", kind: "bool", default: "0", choices: [], min: null, max: null },
-    { key: "SSX3_AA", label: "Anti-aliasing", help: "Modern renderer anti-aliasing.", kind: "bool", default: "0", choices: [], min: null, max: null },
-    { key: "SSX3_AO", label: "Ambient occlusion", help: "Modern renderer ambient occlusion.", kind: "bool", default: "0", choices: [], min: null, max: null },
-    { key: "SSX3_BLOOM", label: "Bloom", help: "Modern renderer bloom.", kind: "bool", default: "0", choices: [], min: null, max: null },
-    { key: "SSX3_SHADOWS", label: "Real-time lighting", help: "Experimental: sun shadows from the renderer.", kind: "bool", default: "0", choices: [], min: null, max: null },
-    { key: "SSX3_PAD2", label: "Second controller", help: "Plug in pad 2 for Multi Play.", kind: "bool", default: "0", choices: [], min: null, max: null },
-    { key: "SSX3_STICK_TRICKS", label: "Trick Spin Controls", help: "Cross Pad is the original scheme. Left Stick or Right Stick also presses the d-pad.", kind: "choice", choices: ["", "left", "right"], choice_labels: ["Cross Pad (default)", "Left Stick", "Right Stick"], default: "", min: null, max: null },
+    { key: "SSX3_TICK_HZ", label: "Game rate", help: "Game updates per second. 60 is the original.", kind: "choice", group: "display", choices: ["", "120", "144", "240"], choice_labels: ["60 Hz", "120 Hz (exp.)", "144 Hz (exp.)", "240 Hz (exp.)"], default: "", min: null, max: null },
+    { key: "SSX3_MENU_ASPECT", label: "Menu aspect", help: "How the 4:3 menus use a wide window.", kind: "choice", group: "display", choices: ["", "4:3", "dynamic"], choice_labels: ["Fill (16:9)", "Stock (4:3)", "Dynamic"], default: "", min: null, max: null },
+    { key: "SSX3_FULLSCREEN", label: "Fullscreen", help: "Start borderless (F11 toggles).", kind: "bool", group: "display", default: "0", choices: [], choice_labels: [], min: null, max: null },
+    { key: "SSX3_SKIP_MOVIES", label: "Skip intro movies", help: "Skip the EA, THX and intro movies.", kind: "bool", group: "display", default: "0", choices: [], choice_labels: [], min: null, max: null },
+    { key: "SSX3_RENDER_SCALE", label: "Internal resolution", help: "N times the game's resolution (1-8).", kind: "int", group: "graphics", min: 1, max: 8, default: "1", choices: [], choice_labels: [] },
+    { key: "SSX3_RENDER_SIZE", label: "Render size", help: "Fixed output size, e.g. 2560x1080. Empty: follow the window.", kind: "size", group: "graphics", default: "", choices: [], choice_labels: [], min: null, max: null },
+    { key: "SSX3_FOV", label: "Field of view", help: "Relative to the game's FOV (1.2 = 20% wider).", kind: "decimal", group: "graphics", default: "", choices: [], choice_labels: [], min: 0.5, max: 2 },
+    { key: "SSX3_AA", label: "Anti-aliasing", help: "Smooths edges in the modern renderer.", kind: "choice", group: "graphics", choices: ["", "fxaa"], choice_labels: ["Off", "FXAA"], default: "", min: null, max: null },
+    { key: "SSX3_AO", label: "Ambient occlusion", help: "Soft contact shadows.", kind: "choice", group: "graphics", choices: ["", "fast", "1"], choice_labels: ["Off", "Fast", "Full"], default: "", min: null, max: null },
+    { key: "SSX3_SNOW", label: "Snow sparkle", help: "The glitter on the snow surface.", kind: "bool", group: "graphics", default: "0", choices: [], choice_labels: [], min: null, max: null },
+    { key: "SSX3_STICK_TRICKS", label: "Trick Spin Controls", help: "Cross Pad is the original scheme. Left Stick or Right Stick also presses the d-pad.", kind: "choice", group: "controls", choices: ["", "left", "right"], choice_labels: ["Cross Pad (default)", "Left Stick", "Right Stick"], default: "", min: null, max: null },
+    { key: "SSX3_PAD2", label: "Second controller", help: "Plug in pad 2 for Multi Play.", kind: "bool", group: "controls", default: "0", choices: [], choice_labels: [], min: null, max: null },
+    { key: "SSX3_RENDER", label: "Renderer", help: "Native wgpu renderer or the emulated GS.", kind: "choice", group: "advanced", choices: ["", "emu"], choice_labels: ["Native (wgpu)", "Emulated GS"], default: "", min: null, max: null },
+  ],
+  presets: [
+    { id: "original", label: "Original", help: "The game as it was." },
+    { id: "enhanced", label: "Enhanced", help: "2x resolution, FXAA, ambient occlusion, snow sparkle." },
+    { id: "performance", label: "Performance", help: "75% render resolution, no extra effects." },
+  ],
+  variants: [
+    { id: "windowed", label: "Play windowed", help: "This session in a window." },
+    { id: "fullscreen", label: "Play fullscreen", help: "This session borderless fullscreen." },
+    { id: "safe", label: "Safe mode", help: "Emulated renderer and sound." },
   ],
   values: {
-    SSX3_TICK_HZ: "60",
     SSX3_RENDER_SCALE: "2",
-    SSX3_ASPECT: "16:9",
-    SSX3_FOV: "1.0",
-    SSX3_ANISO: "16",
+    SSX3_FOV: "1.1",
     SSX3_SKIP_MOVIES: "1",
     SSX3_FULLSCREEN: "1",
-    SSX3_AA: "1",
-    SSX3_AO: "0",
-    SSX3_BLOOM: "0",
-    SSX3_SHADOWS: "0",
-    SSX3_PAD2: "0",
+    SSX3_AA: "fxaa",
   },
   buttons: "xbox",
   texreplace: "/home/player/Games/SSX3-ps2/texreplace",
   texreplace_present: true,
   log_path: "…/saves/launcher.log",
+  launch: { wrapper: "", env: "" },
+  game: {
+    running: false,
+    pid: 0,
+    started_at: 0,
+    last_exit: null,
+    play_seconds: 45240,
+    sessions: 31,
+    last_played: Math.floor(Date.now() / 1000) - 7200,
+  },
 };
+// file:///…/index.html?running previews a running session
+if (location.search.includes("running")) {
+  Object.assign(mockState.game, {
+    running: true,
+    pid: 4242,
+    started_at: Math.floor(Date.now() / 1000) - 754,
+  });
+}
 
 let mockUpdated = false;
 let mockBuildTicks = 0;
@@ -198,6 +298,55 @@ function mockInvoke(cmd, args) {  if (cmd === "state") {
     }
     return Promise.resolve(structuredClone(mockTricky));
   }
+  if (cmd === "game_status") return Promise.resolve(structuredClone(mockState.game));
+  if (cmd === "game_stop") {
+    Object.assign(mockState.game, { running: false, pid: 0, started_at: 0 });
+    return Promise.resolve(true);
+  }
+  if (cmd === "apply_preset") {
+    if (args.id === "enhanced") Object.assign(mockState.values, { SSX3_RENDER_SCALE: "2", SSX3_AA: "fxaa", SSX3_AO: "fast", SSX3_SNOW: "1" });
+    else Object.assign(mockState.values, { SSX3_RENDER_SCALE: "1", SSX3_AA: "", SSX3_AO: "", SSX3_SNOW: "0" });
+    return Promise.resolve(structuredClone(mockState));
+  }
+  if (cmd === "set_launch_options") {
+    mockState.launch = { wrapper: args.wrapper.trim(), env: args.env.trim() };
+    return Promise.resolve(structuredClone(mockState));
+  }
+  if (cmd === "preflight")
+    return Promise.resolve({
+      ok: !location.search.includes("notools"),
+      checks: [
+        { id: "git", label: "Git", ok: true, detail: "git version 2.47.1", hint: "", required: true },
+        { id: "cargo", label: "Rust", ok: !location.search.includes("notools"), detail: location.search.includes("notools") ? "not found" : "cargo 1.84.0", hint: "Install Rust with rustup (rustup.rs) - the engine is built on this PC.", required: true },
+        { id: "python", label: "Python 3", ok: true, detail: "Python 3.13.1", hint: "", required: true },
+        { id: "disk", label: "Disk space", ok: true, detail: "212 GB free", hint: "", required: false },
+      ],
+    });
+  if (cmd === "build_status") {
+    mockBuildTicks += 1;
+    const running = mockBuildTicks < 4;
+    return Promise.resolve({
+      running,
+      ok: !running,
+      cancelled: false,
+      progress: running ? { done: mockBuildTicks * 90, total: 347, label: "Compiling ssx3-gfx" } : null,
+      log: "[setup] cloning ssx3-decomp…\n   Compiling ssx3-gfx v0.1.0",
+    });
+  }
+  if (cmd === "job_cancel") return Promise.resolve(true);
+  if (cmd === "rollback_engine") return Promise.resolve("321776e0");
+  if (cmd === "check_launcher_update")
+    return Promise.resolve({ current: "0.0.1", latest: "0.0.1", available: false, url: "https://github.com/bitm4ncer/s2x3/releases/latest" });
+  if (cmd === "diagnostics") return Promise.resolve("s2X3 0.0.1 (linux x86_64)\nengine: …");
+  if (cmd === "pick_folder" || cmd === "pick_iso_path") return Promise.reject("cancelled");
+  if (cmd === "open_saves_folder") return Promise.resolve(null);
+  if (cmd === "card_backups")
+    return Promise.resolve([
+      { file: `${args.name}-1793640456.ps2`, taken: Math.floor(Date.now() / 1000) - 5400, size: 8650752, saves: ["BASLUS-20772-SET0001"], data_bytes: 74420 },
+      { file: `${args.name}-1793554056.ps2`, taken: Math.floor(Date.now() / 1000) - 91800, size: 8650752, saves: ["BASLUS-20772-SET0001"], data_bytes: 70112 },
+    ]);
+  if (cmd === "card_restore") return Promise.resolve(structuredClone(mockCards));
+  if (cmd === "textures_move") return Promise.resolve(structuredClone(mockPacks));
   if (cmd === "bootstrap_engine" || cmd === "update_engine" || cmd === "install") {
     if (cmd === "update_engine") mockUpdated = true;
     mockBuildTicks = 0;
@@ -206,14 +355,9 @@ function mockInvoke(cmd, args) {  if (cmd === "state") {
   if (cmd === "check_engine_update")
     return Promise.resolve(
       mockUpdated
-        ? { checkout: true, available: false, local: "9f31c20", remote: "9f31c20", behind: 0, detail: "up to date" }
-        : { checkout: true, available: true, local: "321776e", remote: "9f31c20", behind: 12, detail: "12 commits behind" },
+        ? { checkout: true, available: false, local: "9f31c20", remote: "9f31c20", behind: 0, detail: "up to date", commits: [], rollback: true, rollback_commit: "321776e0" }
+        : { checkout: true, available: true, local: "321776e", remote: "9f31c20", behind: 12, detail: "12 commits behind", commits: ["HUD aspect: a centred 16:9 race HUD (#183)", "SSX3_MENU_ASPECT: Dynamic lays the menus out (#151)", "Batch upscaler (#108)"], rollback: false, rollback_commit: "" },
     );
-  if (cmd === "build_ok") return Promise.resolve(true);
-  if (cmd === "build_running") {
-    mockBuildTicks += 1;
-    return Promise.resolve(mockBuildTicks < 3);
-  }
   if (cmd === "save_profiles")
     return Promise.resolve(structuredClone(mockCards));
   if (cmd === "textures_list") return Promise.resolve(structuredClone(mockPacks));
@@ -245,9 +389,10 @@ function mockInvoke(cmd, args) {  if (cmd === "state") {
     return Promise.resolve(
       "n=career&h=450fc3021ee3bf25&d=H4sIAAAAAAAAE…"
     );
-  if (cmd === "install_log_tail")
-    return Promise.resolve("[setup] cloning ssx3-decomp…\n[setup] cargo build --profile game -p ssx3\n");
-  if (cmd === "launch") return Promise.resolve(4242);
+  if (cmd === "launch") {
+    Object.assign(mockState.game, { running: true, pid: 4242, started_at: Math.floor(Date.now() / 1000) });
+    return Promise.resolve(4242);
+  }
   if (cmd === "install") return Promise.resolve(777);
   if (cmd === "saves_info")
     return Promise.resolve({
@@ -263,7 +408,10 @@ function mockInvoke(cmd, args) {  if (cmd === "state") {
     return Promise.resolve(structuredClone(mockState));
   }
   if (cmd === "save_settings") {
-    mockState.values = args.values;
+    for (const [k, v] of Object.entries(args.values)) {
+      if (v === "") delete mockState.values[k];
+      else mockState.values[k] = v;
+    }
     return Promise.resolve(structuredClone(mockState));
   }
   return Promise.resolve(structuredClone(mockState));
@@ -337,9 +485,10 @@ function hints() {
   const back = ps ? psGlyph("circle") : glyph("B");
   $("play-glyph").innerHTML = play;
   $("hints").innerHTML = `
-    <span class="hint">${play} Play</span>
+    <span class="hint">${play} Select</span>
     <span class="hint">${dpadGlyph()} Navigate</span>
-    <span class="hint">${back} Back (in game)</span>
+    <span class="hint">${back} Back</span>
+    <span class="hint"><kbd>LB</kbd><kbd>RB</kbd> Tabs</span>
     <span class="hint" style="color:#5f7d92">F11 fullscreen &middot; F10 settings in game</span>
   `;
 }
@@ -381,42 +530,42 @@ function promptSet() {
   return wrap;
 }
 
-const TABS = [
-  {
-    id: "display",
-    label: "display",
-    keys: ["SSX3_TICK_HZ", "SSX3_ASPECT", "SSX3_FULLSCREEN", "SSX3_SKIP_MOVIES", "SSX3_REAL_CLOCK", "SSX3_HUD_EDGE"],
-  },
-  {
-    id: "graphics",
-    label: "graphics",
-    keys: ["SSX3_RENDER_SCALE", "SSX3_RENDER_SIZE", "SSX3_RESOLUTION", "SSX3_FOV", "SSX3_ANISO", "SSX3_LOD_BIAS", "SSX3_AA", "SSX3_AO", "SSX3_BLOOM", "SSX3_SHADOWS", "SSX3_SNOW"],
-  },
-  { id: "controls", label: "controls", keys: ["SSX3_STICK_TRICKS", "SSX3_PAD2"] },
-  { id: "textures", label: "textures", keys: [] },
-  { id: "tricky", label: "tricky", keys: [] },
-  {
-    id: "advanced",
-    label: "advanced",
-    keys: ["SSX3_CATCHUP", "SSX3_FAST_MATH", "SSX3_RENDER", "SSX3_SND", "SSX3_IOP_SIO2", "SSX3_NATIVE_FILES"],
-  },
-];
+/* The tabs. Which field sits where is the schema's `group`; `textures` and
+   `tricky` are panes of their own. A group the UI does not know lands in
+   "advanced", so a new engine setting always shows up somewhere. */
+const TABS = ["display", "graphics", "controls", "textures", "tricky", "advanced"];
+const PANES = new Set(["textures", "tricky"]);
+const groupOf = (f) => (TABS.includes(f.group) && !PANES.has(f.group) ? f.group : "advanced");
 // ?tab=<id> opens a tab directly (browser previews against the mock)
 let activeTab =
   new URLSearchParams(location.search).get("tab") ||
   localStorage.getItem("settingsTab") ||
   "display";
 
+/* The value the engine uses for a field: what is saved, else its default. */
+function fieldValue(f) {
+  return state.values[f.key] ?? f.default ?? "";
+}
+
+/* A field is "changed" when its saved value differs from the engine's
+   default. Bools compare as on/off: unset and "0" are both off. */
+function isChanged(f, value = fieldValue(f)) {
+  if (f.kind === "bool") return (value && value !== "0") !== (f.default && f.default !== "0");
+  return (value ?? "") !== (f.default ?? "");
+}
+
 function field(f) {
   const row = document.createElement("div");
   row.className = "field";
+  row.dataset.field = f.key;
 
   const label = document.createElement("div");
   label.className = "label";
   label.innerHTML = `<b>${escapeHtml(f.label)}</b><small>${escapeHtml(f.help)}</small>`;
 
   const control = document.createElement("div");
-  const value = state.values[f.key] ?? f.default ?? "";
+  control.className = "control";
+  const value = fieldValue(f);
 
   if (f.kind === "bool") {
     control.innerHTML = `<label class="switch">
@@ -426,20 +575,124 @@ function field(f) {
     const options = f.choices
       .map((c, i) => {
         const label = f.choice_labels?.[i] ?? (c === "" ? "Auto" : c);
-        return `<option value="${c}" ${c === value ? "selected" : ""}>${label}</option>`;
+        return `<option value="${escapeAttr(c)}" ${c === value ? "selected" : ""}>${escapeHtml(label)}</option>`;
       })
       .join("");
     control.innerHTML = `<select data-key="${f.key}">${options}</select>`;
+    // A saved value the engine no longer offers shows as the default,
+    // which is what the engine does with it.
+    if (!f.choices.includes(value)) control.firstChild.value = f.default ?? "";
   } else if (f.kind === "int") {
     control.innerHTML = `<input type="number" data-key="${f.key}"
       min="${f.min ?? ""}" max="${f.max ?? ""}" value="${escapeAttr(value ?? "")}">`;
   } else {
-    control.innerHTML = `<input type="text" data-key="${f.key}" spellcheck="false"
-      value="${escapeAttr(value ?? "")}">`;
+    const hint = f.kind === "decimal" ? `${f.min}–${f.max}` : f.kind === "size" ? "1920x1080" : "";
+    control.innerHTML = `<input type="text" data-key="${f.key}" data-kind="${f.kind}" spellcheck="false"
+      placeholder="${hint}" value="${escapeAttr(value ?? "")}">`;
   }
+  const reset = document.createElement("button");
+  reset.className = "field-reset";
+  reset.title = "Back to the default";
+  reset.setAttribute("aria-label", `Reset ${f.label}`);
+  reset.innerHTML = texIcon("undo", 14);
+  reset.addEventListener("click", () => {
+    const el = control.querySelector("[data-key]");
+    if (el.type === "checkbox") el.checked = !!f.default && f.default !== "0";
+    else el.value = f.default ?? "";
+    markChanged();
+    scheduleSave();
+  });
+  control.append(reset);
+  row.classList.toggle("changed", isChanged(f));
 
   row.append(label, control);
   return row;
+}
+
+/* Does the text field hold something the engine can use? Empty always is
+   (engine default); the backend checks again on save. */
+function inputValid(f, value) {
+  if (value === "") return true;
+  if (f.kind === "decimal") {
+    const n = Number(value);
+    return /^\d+(\.\d+)?$/.test(value) && n >= f.min && n <= f.max;
+  }
+  if (f.kind === "size") return /^\d{2,5}[xX]\d{2,5}$/.test(value);
+  if (f.kind === "int") {
+    const n = Number(value);
+    return Number.isInteger(n) && n >= f.min && n <= f.max;
+  }
+  return true;
+}
+
+/* Refresh the "changed" dots and the invalid marks from what the controls
+   show right now. */
+function markChanged() {
+  document.querySelectorAll("#fields .field[data-field]").forEach((row) => {
+    const f = state.schema.find((x) => x.key === row.dataset.field);
+    const el = row.querySelector("[data-key]");
+    if (!f || !el) return;
+    const value = el.type === "checkbox" ? (el.checked ? "1" : "0") : el.value.trim();
+    row.classList.toggle("changed", isChanged(f, value));
+    row.classList.toggle("invalid", !inputValid(f, value));
+  });
+}
+
+/* Presets: the adapter's ready-made combinations, above the graphics tab. */
+function presetRow() {
+  const wrap = document.createElement("div");
+  wrap.className = "preset-row";
+  wrap.innerHTML =
+    `<span class="preset-label">Presets</span>` +
+    state.presets
+      .map(
+        (p) =>
+          `<button class="ghost small" data-preset="${escapeAttr(p.id)}" title="${escapeAttr(p.help)}">${escapeHtml(p.label)}</button>`,
+      )
+      .join("");
+  wrap.querySelectorAll("[data-preset]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      clearTimeout(saveTimer);
+      const next = await call("apply_preset", { id: b.dataset.preset });
+      render(next, true);
+      toast(`Preset: ${b.textContent}`);
+    }),
+  );
+  return wrap;
+}
+
+/* How the engine process is started: wrapper programs and extra
+   environment. Launcher data, not engine settings. */
+function launchOptions() {
+  const wrap = document.createElement("div");
+  wrap.className = "launch-options";
+  const example = state.platform === "linux" ? "gamemoderun mangohud" : "";
+  wrap.innerHTML = `
+    <div class="field">
+      <div class="label"><b>Start through</b><small>Programs the game is started through, in order${example ? ` (e.g. <code>${example}</code>)` : ""}. Empty: start it directly.</small></div>
+      <div class="control"><input type="text" id="launch-wrapper" spellcheck="false" placeholder="${example}" value="${escapeAttr(state.launch.wrapper)}"></div>
+    </div>
+    <div class="field tall">
+      <div class="label"><b>Extra environment</b><small>One <code>KEY=VALUE</code> per line, for engine options that have no switch here.</small></div>
+      <div class="control"><textarea id="launch-env" rows="3" spellcheck="false" placeholder="SSX3_OPTION=1">${escapeHtml(state.launch.env)}</textarea></div>
+    </div>
+    <div class="launch-actions">
+      <button class="ghost small" id="launch-save">Apply</button>
+    </div>`;
+  wrap.querySelector("#launch-save").addEventListener("click", async () => {
+    try {
+      const next = await call("set_launch_options", {
+        wrapper: wrap.querySelector("#launch-wrapper").value,
+        env: wrap.querySelector("#launch-env").value,
+      });
+      state = next;
+      lastStateJson = JSON.stringify(next);
+      toast("Launch options saved");
+    } catch (e) {
+      /* call() already showed the message */
+    }
+  });
+  return wrap;
 }
 
 function escapeHtml(s) {
@@ -454,7 +707,7 @@ function escapeAttr(s) {
 
 function collect() {
   const values = {};
-  document.querySelectorAll("[data-key]").forEach((el) => {
+  document.querySelectorAll("#fields [data-key]").forEach((el) => {
     const key = el.dataset.key;
     if (el.type === "checkbox") {
       values[key] = el.checked ? "1" : "0";
@@ -465,9 +718,18 @@ function collect() {
   return values;
 }
 
-function render(next) {
+let lastStateJson = "";
+
+/* Draw the state. The periodic refresh passes the same data most of the
+   time: then nothing is rebuilt (no flicker, no lost focus or scroll). */
+function render(next, force = false) {
+  const json = JSON.stringify(next);
+  const same = json === lastStateJson && !force;
   state = next;
-  document.querySelectorAll(".prompt-set").forEach((el) => el.remove());
+  lastStateJson = json;
+  renderSession();
+  if (same) return;
+  document.querySelectorAll(".prompt-set, .preset-row, .launch-options").forEach((el) => el.remove());
 
   const preview = forcedSetup();
   const engineReady = !preview && state.binary.state === "ready";
@@ -486,6 +748,11 @@ function render(next) {
   $("rig-engine").textContent = state.engine_root;
   $("rig-disc").textContent = state.disc.detail;
   $("rig-saves").textContent = state.saves;
+  const g = state.game;
+  $("rig-played").textContent = g.sessions
+    ? `${playTime(g.play_seconds)} · ${g.sessions} ${g.sessions === 1 ? "session" : "sessions"}`
+    : "not yet";
+  $("rig-played").title = g.last_played ? `last played ${humanDate(g.last_played)}` : "";
   $("path-engine").value = state.engine_root;
   $("path-iso").value = state.iso;
   $("path-saves").value = state.saves;
@@ -504,20 +771,15 @@ function render(next) {
 
   const tabs = $("tabs");
   tabs.innerHTML = "";
-  TABS.forEach((t) => {
+  TABS.forEach((id) => {
     const b = document.createElement("button");
-    b.className = "tab" + (t.id === activeTab ? " active" : "");
-    b.textContent = t.label;
-    b.addEventListener("click", () => {
-      activeTab = t.id;
-      localStorage.setItem("settingsTab", t.id);
-      render(state);
-    });
+    b.className = "tab" + (id === activeTab ? " active" : "");
+    b.textContent = id;
+    b.dataset.tab = id;
+    b.addEventListener("click", () => selectTab(id));
     tabs.append(b);
   });
 
-  const known = new Set(TABS.flatMap((t) => t.keys));
-  const keys = new Set(TABS.find((t) => t.id === activeTab)?.keys ?? []);
   const fields = $("fields");
   const texturesTab = activeTab === "textures";
   const trickyTab = activeTab === "tricky";
@@ -537,16 +799,24 @@ function render(next) {
     }
   } else {
     if (activeTab === "controls") fields.before(promptSet());
+    if (activeTab === "graphics" && state.presets.length) fields.before(presetRow());
     fields.innerHTML = "";
     state.schema
-      .filter((f) => keys.has(f.key) || !known.has(f.key))
+      .filter((f) => groupOf(f) === activeTab)
       .forEach((f) => fields.append(field(f)));
+    if (activeTab === "advanced") fields.after(launchOptions());
   }
 
   fields.querySelectorAll("[data-key]").forEach((el) => {
-    el.addEventListener("change", scheduleSave);
+    el.addEventListener("change", () => {
+      markChanged();
+      scheduleSave();
+    });
     if (el.tagName === "INPUT" && el.type === "text") {
-      el.addEventListener("input", scheduleSave);
+      el.addEventListener("input", () => {
+        markChanged();
+        scheduleSave();
+      });
     }
   });
 
@@ -573,17 +843,12 @@ function render(next) {
   $("drop-search").hidden = discReady;
 
   hints();
-  $("play").disabled = !ready;
   if (engineReady && !checkEngineUpdate.done) {
     checkEngineUpdate.done = true;
     setTimeout(checkEngineUpdate, 400);
   }
-  const playReason =
-    state.binary.state !== "ready" ? "engine not built" : "choose a disc image";
-  $("play-sub").textContent = ready ? "" : playReason;
-  $("play-sub").hidden = ready;
-  $("play").setAttribute("aria-label", ready ? "Play" : `Play — ${playReason}`);
-  $("play").setAttribute("title", ready ? "Play" : playReason);
+  if (!engineReady) checkPreflight();
+  renderSession();
 }
 
 /* ---- Texture packs -------------------------------------------------- */
@@ -601,6 +866,11 @@ const TEX_ICONS = {
   sparkles:
     '<path d="M11 3l1.7 4.6L17 9.3l-4.3 1.7L11 15.6l-1.7-4.6L5 9.3l4.3-1.7z"/><path d="M18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z"/>',
   alert: '<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16h.01"/>',
+  undo: '<path d="M4 9h10a5 5 0 0 1 0 10H8"/><path d="M8 5 4 9l4 4"/>',
+  stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/>',
+  up: '<path d="M6 15l6-6 6 6"/>',
+  down: '<path d="M6 9l6 6 6-6"/>',
+  history: '<path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1"/><path d="M3.5 4.5v4h4"/><path d="M12 7.5V12l3 2"/>',
 };
 
 function texIcon(name, size = 17) {
@@ -624,7 +894,6 @@ let texJob = { kind: "", state: "", message: "", count: null };
 let texRenderToken = 0;
 
 let trickyPoll = null;
-let trickyAutoInstall = false;
 
 function trickyFileName(path) {
   return String(path || "").split(/[\\/]/).pop() || "";
@@ -673,20 +942,6 @@ async function renderTricky(el) {
     return;
   }
   const t = data.tricky;
-  // The tab is the plugin's installer: a missing plugin is fetched once,
-  // without a detour through a browser. Game data never comes from here.
-  if (!t.installed && !t.busy && !trickyAutoInstall) {
-    trickyAutoInstall = true;
-    pane.innerHTML = `<p class="tricky-busy">Downloading the plugin (code only)…</p>`;
-    try {
-      await call("tricky_install");
-      toast("Tricky plugin installed");
-    } catch (e) {
-      /* call() already showed the message */
-    }
-    renderTricky(el);
-    return;
-  }
   const step = (ok, label, detail, action = "") => `
     <li class="${ok ? "ok" : "todo"}">
       <span class="tricky-dot"></span>
@@ -709,18 +964,24 @@ async function renderTricky(el) {
       <small>${t.iso_ok ? `${escapeHtml(t.serial || "SLUS-20326")} · click to replace` : "SLUS-20326 (USA) · .iso or .bin"}</small>
     </div>
     <ul class="tricky-steps">
-      ${step(t.installed, "Plugin", t.installed ? t.plugin_dir : "not installed", t.installed ? "" : `<button class="ghost small" data-act="install">Install</button>`)}
+      ${step(t.installed, "Plugin", t.installed ? t.plugin_dir : "not installed - the download is the plugin's code only (a few MB)", t.installed ? "" : `<button class="ghost small" data-act="install">Download</button>`)}
       ${step(t.iso_ok, "Disc", t.iso_ok ? t.serial || "SLUS-20326" : escapeHtml(t.iso_note || "no Tricky image chosen"))}
       ${step(t.prepared, "Courses", t.prepared ? "prepared from your disc" : "not prepared yet", t.installed && t.iso_ok && !t.prepared && !t.busy ? `<button class="ghost small" data-act="prepare">Prepare</button>` : "")}
       ${step(t.custom_built, "Front end", t.custom_built ? "ssx3-custom built" : "plugin code not built", t.installed && t.prepared && !t.custom_built && !t.busy ? `<button class="ghost small" data-act="build">Build</button>` : "")}
     </ul>
     ${t.busy ? trickyProgress(t.progress) : ""}
+    ${t.busy ? `<div class="job-actions"><button class="ghost small" data-cancel-job>Cancel</button></div>` : ""}
     <pre class="tricky-log">${escapeHtml(t.log || "no job yet")}</pre>
     <p class="tricky-note">Courses come from your own disc. Only the plugin's code is downloaded, never game data.</p>
   `;
   pane.append(card);
 
   const refresh = () => renderTricky(el);
+  card.querySelector("[data-cancel-job]")?.addEventListener("click", async () => {
+    await call("job_cancel", { kind: "tricky" }).catch(() => {});
+    toast("Tricky job cancelled");
+    refresh();
+  });
   card.querySelector(".pill-switch").addEventListener("click", async () => {
     await call("tricky_set_enabled", { enabled: !t.enabled }).catch(() => {});
     refresh();
@@ -746,7 +1007,7 @@ async function renderTricky(el) {
     button.addEventListener("click", async () => {
       const act = button.dataset.act;
       button.disabled = true;
-      button.textContent = "Working…";
+      button.textContent = act === "install" ? "Downloading…" : "Working…";
       try {
         await call(`tricky_${act}`);
       } catch (e) {
@@ -825,12 +1086,17 @@ function texSource(status) {
       ${failed ? `<small class="tex-error">${escapeHtml(texJob.message)}</small>` : ""}
     </div>
     <div class="tex-actions">
-      <button class="tex-btn primary" data-reread ${busy || !status.iso_present ? "disabled" : ""}>
-        ${texIcon("refresh")}<span>${reading ? "Reading…" : "Re-read disc"}</span>
-      </button>
+      ${
+        reading
+          ? `<button class="tex-btn" data-cancel-job="textures-read">${texIcon("stop")}<span>Cancel</span></button>`
+          : `<button class="tex-btn primary" data-reread ${busy || !status.iso_present ? "disabled" : ""}>
+        ${texIcon("refresh")}<span>Re-read disc</span>
+      </button>`
+      }
       <button class="tex-tool" data-open-dump title="Open texture folder" aria-label="Open texture folder">${texIcon("folder")}</button>
     </div>`;
-  sec.querySelector("[data-reread]").addEventListener("click", startRead);
+  sec.querySelector("[data-reread]")?.addEventListener("click", startRead);
+  bindJobCancel(sec);
   sec.querySelector("[data-open-dump]").addEventListener("click", () =>
     call("textures_open_folder", { id: "" }).catch(() => {}),
   );
@@ -869,11 +1135,16 @@ function texUpscale(status) {
           ? `<span class="tex-toggle"><span>Active</span><button class="pill-switch" data-hd-switch role="switch" aria-checked="${status.hd_enabled}" ${busy ? "disabled" : ""} title="${status.hd_enabled ? "On" : "Off"}"><span class="knob"></span></button></span>`
           : ""
       }
-      <button class="tex-btn" data-upscale ${can && !busy ? "" : "disabled"}>
-        ${texIcon("sparkles")}<span>${running ? "Upscaling…" : busy ? "Wait…" : has ? "Rebuild" : "Create pack"}</span>
-      </button>
+      ${
+        running
+          ? `<button class="tex-btn" data-cancel-job="textures-upscale">${texIcon("stop")}<span>Cancel</span></button>`
+          : `<button class="tex-btn" data-upscale ${can && !busy ? "" : "disabled"}>
+        ${texIcon("sparkles")}<span>${busy ? "Wait…" : has ? "Rebuild" : "Create pack"}</span>
+      </button>`
+      }
     </div>`;
-  sec.querySelector("[data-upscale]").addEventListener("click", startUpscale);
+  sec.querySelector("[data-upscale]")?.addEventListener("click", startUpscale);
+  bindJobCancel(sec);
   const sw = sec.querySelector("[data-hd-switch]");
   if (sw) {
     sw.addEventListener("click", async () => {
@@ -884,6 +1155,16 @@ function texUpscale(status) {
     });
   }
   return sec;
+}
+
+/* Cancel buttons of a running job: `data-cancel-job="<kind>"`. */
+function bindJobCancel(root) {
+  root.querySelectorAll("[data-cancel-job]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      await call("job_cancel", { kind: b.dataset.cancelJob }).catch(() => {});
+    }),
+  );
 }
 
 function texPacks(packs) {
@@ -953,12 +1234,18 @@ function texPack(pack) {
     ${pack.error ? `<small class="tex-error">${escapeHtml(pack.error)}</small>` : ""}
     ${
       pack.conflicts
-        ? `<small class="tex-error">${texNum(pack.conflicts)} ${pack.conflicts === 1 ? "texture overlaps" : "textures overlap"} another active pack</small>`
+        ? `<small class="tex-error">${texNum(pack.conflicts)} ${pack.conflicts === 1 ? "texture overlaps" : "textures overlap"} another active pack - the one higher in the order wins</small>`
         : ""
     }
     <div class="tex-pack-foot">
       <span class="tex-pack-state">${pack.enabled ? "Active" : "Off"}</span>
       <div class="tex-pack-tools">
+        ${
+          pack.conflicts
+            ? `<button class="tex-tool" data-move="up" title="Win overlaps: move up" aria-label="Move up">${texIcon("up", 15)}</button>
+               <button class="tex-tool" data-move="down" title="Yield overlaps: move down" aria-label="Move down">${texIcon("down", 15)}</button>`
+            : ""
+        }
         <button class="tex-tool" data-open title="Open folder" aria-label="Open folder">${texIcon("folder", 15)}</button>
         <button class="tex-tool danger" data-del title="Remove pack" aria-label="Remove pack">${texIcon("trash", 15)}</button>
       </div>
@@ -977,6 +1264,12 @@ function texPack(pack) {
   });
   card.querySelector("[data-open]").addEventListener("click", () =>
     call("textures_open_folder", { id: pack.id }).catch(() => {}),
+  );
+  card.querySelectorAll("[data-move]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      await call("textures_move", { id: pack.id, up: b.dataset.move === "up" }).catch(() => {});
+      refreshTextures();
+    }),
   );
   const del = card.querySelector("[data-del]");
   let armed = false;
@@ -1034,6 +1327,9 @@ function texJobEvent(kind, payload) {
   if (state === "done") {
     toast(kind === "read" ? `Disc textures: ${message}` : "HD pack ready");
     texJob = { kind, state: "", message: "", count: null };
+  } else if (state === "cancelled") {
+    toast(message || "Cancelled");
+    texJob = { kind, state: "", message: "", count: null };
   } else if (state === "error") {
     toast(kind === "read" ? `Reading failed: ${message}` : `HD upscale failed: ${message}`, true);
     texJob = { kind, state: "error", message, count: null };
@@ -1072,22 +1368,161 @@ function scheduleSave() {
 }
 
 async function saveSettings() {
-  const values = collect();
-  await call("save_settings", { values });
-  state.values = values;
+  // Only what the engine can use is sent; a half-typed value waits.
+  // And only what changed: an untouched switch must not be written into
+  // the engine's file as an explicit "off".
+  const values = {};
+  for (const [key, value] of Object.entries(collect())) {
+    const f = state.schema.find((x) => x.key === key);
+    if (!f || !inputValid(f, value)) continue;
+    const saved = state.values[key] ?? "";
+    const same = f.kind === "bool" ? (value !== "0") === (saved !== "" && saved !== "0") : value === saved;
+    if (!same) values[key] = value;
+  }
+  if (!Object.keys(values).length) return;
+  // The pane holds one tab: these keys change, every other setting stays.
+  const next = await call("save_settings", { values });
+  state = next;
+  lastStateJson = JSON.stringify(next);
+  markChanged();
   $("settings-state").textContent = "saved";
   setTimeout(() => ($("settings-state").textContent = "stored in the engine's cfg"), 1800);
 }
 
-async function play() {
+function selectTab(id) {
+  if (id === activeTab) return;
+  // A change still waiting for its save belongs to the tab being left.
+  if (saveTimer) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+    saveSettings().catch(() => {});
+  }
+  activeTab = id;
+  localStorage.setItem("settingsTab", id);
+  render(state, true);
+}
+
+/* ---- Play session ---------------------------------------------------- */
+
+function playTime(seconds) {
+  const h = Math.floor(seconds / 3600);
+  const m = Math.floor((seconds % 3600) / 60);
+  return h ? `${h} h ${m} min` : `${m} min`;
+}
+
+function clock(seconds) {
+  const h = Math.floor(seconds / 3600);
+  const m = String(Math.floor((seconds % 3600) / 60)).padStart(h ? 2 : 1, "0");
+  const sec = String(seconds % 60).padStart(2, "0");
+  return h ? `${h}:${m}:${sec}` : `${m}:${sec}`;
+}
+
+let sessionTick = null;
+
+/* The Play button is the session: PLAY while nothing runs, STOP with the
+   running clock while the game is up. */
+function renderSession() {
+  if (!state) return;
+  const running = !!state.game?.running;
+  const preview = forcedSetup();
+  const ready = !preview && state.binary.state === "ready" && state.disc.state === "ready";
   const btn = $("play");
+  const sub = $("play-sub");
+  btn.classList.toggle("running", running);
+  document.body.classList.toggle("game-running", running);
+  btn.querySelector(".play-label").textContent = running ? "STOP" : "PLAY";
+  $("play-more").hidden = running || !ready || !state.variants?.length;
+  clearInterval(sessionTick);
+  sessionTick = null;
+  if (running) {
+    btn.disabled = false;
+    const tick = () => {
+      const secs = Math.max(0, Math.floor(Date.now() / 1000) - state.game.started_at);
+      sub.textContent = `playing · ${clock(secs)}`;
+    };
+    tick();
+    sessionTick = setInterval(tick, 1000);
+    sub.hidden = false;
+    btn.setAttribute("aria-label", "Stop the game");
+    btn.setAttribute("title", "Stop the game");
+  } else {
+    const reason = state.binary.state !== "ready" ? "engine not built" : "choose a disc image";
+    btn.disabled = !ready || buildBusy;
+    sub.textContent = ready ? "" : reason;
+    sub.hidden = ready;
+    btn.setAttribute("aria-label", ready ? "Play" : `Play — ${reason}`);
+    btn.setAttribute("title", ready ? "Play" : reason);
+  }
+  updateIdle();
+}
+
+let launching = false;
+
+async function play(variant = null) {
+  if (launching || !state || state.game?.running) return;
+  const btn = $("play");
+  launching = true;
   btn.disabled = true;
   try {
-    const pid = await call("launch", { overrides: null });
-    toast(`Engine started (pid ${pid})`);
+    await call("launch", { variant });
+    await refreshState();
+  } catch (e) {
+    /* call() already showed the message */
   } finally {
-    setTimeout(() => (btn.disabled = false), 1200);
+    launching = false;
+    renderSession();
   }
+}
+
+async function stopGame() {
+  const ok = await askConfirm(
+    "Stop the game?",
+    "The game closes right away. Progress since the last save on the memory card is lost.",
+    "Stop",
+    true,
+  );
+  if (!ok) return;
+  await call("game_stop").catch(() => {});
+}
+
+function playButton() {
+  if (state?.game?.running) stopGame();
+  else play();
+}
+
+async function copyDiagnostics() {
+  try {
+    const text = await call("diagnostics");
+    await navigator.clipboard.writeText(text);
+    toast("Diagnostics copied - paste them into the bug report");
+  } catch (e) {
+    toast(`Could not copy the diagnostics: ${e}`, true);
+  }
+}
+
+/* The game ended: say how, and keep a crash on screen with what the
+   engine logged last. */
+function gameExited(exit) {
+  refreshState().catch(() => {});
+  if (exit?.ok) {
+    toast(`Session ended · ${playTime(exit.seconds)}`);
+    return;
+  }
+  const how = exit?.code != null ? `exit code ${exit.code}` : "it was ended from outside";
+  const last = (exit?.tail || "").trim().split("\n").pop() || "";
+  toast(
+    `The game ended unexpectedly (${how}).${last ? ` Last log line: ${last}` : ""}`,
+    true,
+    { label: "Copy diagnostics", run: copyDiagnostics },
+  );
+  if ($("logbox").open) loadLog();
+}
+
+/* Idle: with the game up or the window in the background, the launcher's
+   animations stop so they cost the game nothing. */
+function updateIdle() {
+  const idle = !!state?.game?.running || document.hidden || !document.hasFocus();
+  document.body.classList.toggle("idle", idle);
 }
 
 window.addEventListener("error", (e) => {
@@ -1107,6 +1542,14 @@ window.addEventListener("unhandledrejection", (e) => {
 
 async function refreshState() {
   render(await call("state"));
+}
+
+/* The background refresh: never while a field is being edited or a change
+   is still on its way to the engine's file. */
+function refreshIfIdle() {
+  const tag = document.activeElement?.tagName;
+  if (saveTimer || dialogOpen() || ["INPUT", "SELECT", "TEXTAREA"].includes(tag)) return;
+  refreshState().catch(() => {});
 }
 
 function human(bytes) {
@@ -1161,6 +1604,9 @@ function renderCards(profiles) {
           <button class="card-tool" data-tool="duplicate" title="Duplicate">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h8a2 2 0 0 1 2 2v8h-2V3H5zM3 5h8a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg>
           </button>
+          <button class="card-tool" data-tool="backups" title="Backups">
+            <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${TEX_ICONS.history}</svg>
+          </button>
           <button class="card-tool" data-tool="rename" title="Rename">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M11.5 1.5l3 3L6 13l-3.5.5L3 10zM10.5 2.5l3 3"/></svg>
           </button>
@@ -1190,16 +1636,61 @@ function renderCards(profiles) {
         const name = row.dataset.name;
         if (btn.dataset.tool === "duplicate") {
           await cardAction("card_duplicate", { name }, "Card duplicated");
+        } else if (btn.dataset.tool === "backups") {
+          await showBackups(name);
         } else if (btn.dataset.tool === "rename") {
-          const next = prompt("New name:", name);
-          if (next) await cardAction("card_rename", { name, newName: next }, "Card renamed");
+          const next = await askText("Rename card", name);
+          if (next && next !== name) await cardAction("card_rename", { name, newName: next }, "Card renamed");
         } else if (btn.dataset.tool === "delete") {
-          if (!confirm(`Delete "${name}"? This cannot be undone.`)) return;
+          const ok = await askConfirm(
+            `Delete "${name}"?`,
+            "The card leaves the list. Its last state stays in the backups.",
+            "Delete",
+            true,
+          );
+          if (!ok) return;
           await cardAction("card_delete", { name }, "Card deleted");
           if (cardSelection === name) cardSelection = null;
         }
       });
     });
+  });
+}
+
+/* The automatic backups of a card (one before every launch that changed
+   it), with a way back. */
+async function showBackups(name) {
+  let list;
+  try {
+    list = await call("card_backups", { name });
+  } catch (e) {
+    return;
+  }
+  const box = document.createElement("div");
+  box.className = "backup-list";
+  if (!list.length) {
+    box.innerHTML = `<p class="muted">No backups yet. One is made before each launch when the card has changed.</p>`;
+  }
+  list.forEach((b) => {
+    const row = document.createElement("div");
+    row.className = "backup-row";
+    row.innerHTML = `
+      <div>
+        <b>${escapeHtml(humanDate(b.taken))}</b>
+        <small>${b.saves.length ? `${b.saves.length} ${b.saves.length === 1 ? "save" : "saves"} · ${human(b.data_bytes)}` : "empty card"}</small>
+      </div>
+      <button class="ghost small">Restore</button>`;
+    row.querySelector("button").addEventListener("click", async () => {
+      $("dialog")._close?.();
+      await cardAction("card_restore", { name, file: b.file }, `"${name}" restored from ${humanDate(b.taken)}`);
+    });
+    box.append(row);
+  });
+  await openDialog({
+    title: `Backups of "${name}"`,
+    body: list.length ? "Restoring keeps the card's current state as a new backup." : "",
+    ok: "",
+    content: box,
   });
 }
 
@@ -1228,47 +1719,90 @@ async function setIso(path) {
 
 let buildBusy = false;
 
+/* What the machine needs before the engine can be built: shown in the
+   setup card so a missing tool is known before a build fails on it. */
+async function checkPreflight(force = false) {
+  if (checkPreflight.done && !force) return;
+  checkPreflight.done = true;
+  const box = $("preflight");
+  try {
+    const p = await call("preflight");
+    box.innerHTML = p.checks
+      .map(
+        (c) => `<li class="${c.ok ? "ok" : c.required ? "bad" : "warn"}">
+          <span class="pf-dot"></span>
+          <b>${escapeHtml(c.label)}</b>
+          <small>${escapeHtml(c.ok || !c.hint ? c.detail : `${c.detail} - ${c.hint}`)}</small>
+        </li>`,
+      )
+      .join("");
+    box.hidden = false;
+    $("install-engine").disabled = !p.ok;
+    $("preflight-retry").hidden = p.ok;
+  } catch (e) {
+    box.hidden = true;
+  }
+}
+
 /* Follow the running install/build. `update` marks an engine update started
    from the rig: its outcome is reported there and by toast. */
 async function pollBuild({ update = false } = {}) {
   buildBusy = true;
   $("setup-log").hidden = false;
   $("build-progress").hidden = false;
+  $("build-cancel").hidden = false;
   $("rig-update-btn").disabled = true;
+  $("rig-build-cancel").hidden = !update;
+  renderSession();
+  const bar = $("build-progress");
   let lastLine = "";
+  const finish = () => {
+    clearInterval(tick);
+    buildBusy = false;
+    bar.hidden = true;
+    bar.classList.remove("determinate");
+    $("build-cancel").hidden = true;
+    $("rig-build-cancel").hidden = true;
+    $("rig-update-btn").disabled = false;
+  };
   const tick = setInterval(async () => {
     try {
-      const [text, alive] = await Promise.all([
-        call("install_log_tail", { lines: 40 }),
-        call("build_running"),
-      ]);
-      $("setup-log").textContent = text || "starting…";
+      const b = await call("build_status");
+      $("setup-log").textContent = b.log || "starting…";
       $("setup-log").scrollTop = $("setup-log").scrollHeight;
-      lastLine = (text || "").trim().split("\n").pop().trim() || lastLine;
+      lastLine = (b.log || "").trim().split("\n").pop().trim() || lastLine;
+      const p = b.progress;
+      bar.classList.toggle("determinate", !!p?.total);
+      bar.firstElementChild.style.width = p?.total ? `${Math.max(3, Math.round((p.done / p.total) * 100))}%` : "";
+      const now = p?.total ? `${p.label} · ${p.done} of ${p.total}` : lastLine || "working…";
+      $("build-step").textContent = now;
+      $("build-step").hidden = false;
       if (update) {
-        $("rig-update-note").textContent = lastLine || "updating…";
+        $("rig-update-note").textContent = now;
         $("rig-update-note").title = lastLine;
       }
-      if (!alive) {
-        clearInterval(tick);
-        buildBusy = false;
-        $("build-progress").hidden = true;
-        $("rig-update-btn").disabled = false;
-        const ok = await call("build_ok");
-        await refreshState();
-        if (update) {
-          if (ok) toast("Engine updated");
-          else toast(`Engine update failed: ${lastLine || "see install.log in the saves folder"}`, true);
-          await checkEngineUpdate();
-          if (!ok) {
-            $("rig-update-note").textContent = `update failed: ${lastLine}`;
-            $("rig-update-note").title = lastLine;
-          }
-        } else if (ok) toast("Engine ready");
-        else toast("Install stopped — check the engine log", true);
+      if (b.running) return;
+      finish();
+      $("build-step").hidden = true;
+      await refreshState();
+      if (b.cancelled) {
+        toast("Build cancelled");
+      } else if (update) {
+        if (b.ok) toast("Engine updated");
+        else toast(`Engine update failed: ${lastLine || "see install.log in the saves folder"}`, true);
+      } else if (b.ok) toast("Engine ready");
+      else toast(`The build stopped: ${lastLine || "see install.log in the saves folder"}`, true);
+      if (state.binary.state === "ready") {
+        await checkEngineUpdate();
+        if (update && !b.ok && !b.cancelled) {
+          $("rig-update-note").textContent = `update failed: ${lastLine}`;
+          $("rig-update-note").title = lastLine;
+        }
       }
-    } catch (e) {}
-  }, 2000);
+    } catch (e) {
+      /* a failed poll: the next one tries again */
+    }
+  }, 1500);
 }
 
 /* Ask the engine repository whether the checkout is behind and show it in
@@ -1286,6 +1820,20 @@ async function checkEngineUpdate() {
     if (u.available) {
       $("update-note").textContent = `Engine ${u.local} → ${u.remote}: ${u.detail}`;
     }
+    // What an update brings, before it is started.
+    const log = $("rig-changelog");
+    log.hidden = !(u.available && u.commits?.length);
+    if (!log.hidden) {
+      log.querySelector("summary").textContent = `What's new (${u.behind || u.commits.length})`;
+      log.querySelector("ul").innerHTML =
+        u.commits.map((c) => `<li>${escapeHtml(c)}</li>`).join("") +
+        (u.behind > u.commits.length ? `<li class="muted">… and ${u.behind - u.commits.length} more</li>` : "");
+    }
+    const back = $("rig-rollback");
+    back.hidden = !u.rollback;
+    back.title = u.rollback_commit
+      ? `Swap in the build from before the last update (${u.rollback_commit})`
+      : "Swap in the build from before the last update";
     $("rig-update").hidden = !u.checkout;
     const note = u.local ? `${u.local} · ${u.detail}` : u.detail;
     $("rig-update-note").textContent = note;
@@ -1316,10 +1864,38 @@ async function updateEngineFromRig() {
   pollBuild({ update: true });
 }
 
+/* The engine log: the current session, or the one before (kept across a
+   restart so a crash log survives the next launch). */
+let logPrevious = false;
+async function loadLog() {
+  const text = await call("log_tail", { lines: 200, previous: logPrevious });
+  const el = $("log");
+  const atEnd = el.scrollTop + el.clientHeight >= el.scrollHeight - 8;
+  el.textContent = text || (logPrevious ? "no previous session" : "no log yet");
+  if (atEnd) el.scrollTop = el.scrollHeight;
+}
+
+/* Is there a newer launcher release? One quiet check per start. */
+async function checkLauncherUpdate() {
+  try {
+    const u = await call("check_launcher_update");
+    const el = $("launcher-update");
+    el.hidden = !u.available;
+    if (u.available) {
+      el.textContent = `s2X3 ${u.latest} is available`;
+      el.title = `You have ${u.current}. Click to open the download page.`;
+      el.onclick = () => call("open_url", { url: u.url }).catch(() => {});
+    }
+  } catch (e) {
+    /* offline: no note */
+  }
+}
+
 function bind() {
   hints();
   refreshSaves();
   setTimeout(checkEngineUpdate, 800);
+  setTimeout(checkLauncherUpdate, 2500);
 
   const search = "https://duckduckgo.com/?q=SSX+3+USA+PS2+iso";
   ["iso-search", "iso-search-2"].forEach((id) => {
@@ -1351,17 +1927,36 @@ function bind() {
   });
 
   $("install-engine").addEventListener("click", async () => {
-    const pid = await call("bootstrap_engine");
-    toast(`Engine download started (pid ${pid})`);
+    await call("bootstrap_engine");
+    toast("Engine download started - the first build takes a while");
     pollBuild();
   });
+  $("preflight-retry").addEventListener("click", () => checkPreflight(true));
 
   $("update-engine").addEventListener("click", async () => {
-    const pid = await call("update_engine");
-    toast(`Engine update started (pid ${pid})`);
+    await call("update_engine");
+    toast("Engine update started");
     pollBuild({ update: true });
   });
   $("rig-update-btn").addEventListener("click", updateEngineFromRig);
+  ["build-cancel", "rig-build-cancel"].forEach((id) =>
+    $(id).addEventListener("click", () => call("job_cancel", { kind: "engine-build" }).catch(() => {})),
+  );
+  $("rig-rollback").addEventListener("click", async () => {
+    const ok = await askConfirm(
+      "Use the previous engine build?",
+      "The build from before the last update is swapped in. Doing it again swaps back; the next update builds the current engine again.",
+      "Swap",
+    );
+    if (!ok) return;
+    try {
+      const commit = await call("rollback_engine");
+      toast(commit ? `Previous build active (${commit})` : "Previous build active");
+      await checkEngineUpdate();
+    } catch (e) {
+      /* call() already showed the message */
+    }
+  });
 
   const drop = $("drop");
   const over = (on) => {
@@ -1404,8 +1999,8 @@ function bind() {
   }
 
   $("card-new").addEventListener("click", async () => {
-    const name = prompt("Name for the new save profile:");
-    if (name) await cardAction("card_new", { name }, `Profile created: ${name.trim()}`);
+    const name = await askText("New save profile", "", "A blank memory card the game formats on first play.");
+    if (name) await cardAction("card_new", { name }, `Profile created: ${name}`);
   });
   // save card menus: Export… (File / Copy hash) and Import… (File / Paste hash)
   const closeMenus = () =>
@@ -1457,8 +2052,10 @@ function bind() {
         e.stopPropagation();
         closeMenus();
         if (b.dataset.act === "paste") {
-          const payload = prompt(
-            "Paste the hash payload (n=…&h=…&d=…), a save link, or a .ps2.gz file path:"
+          const payload = await askText(
+            "Import a save",
+            "",
+            "Paste the hash payload (n=…&h=…&d=…), a save link, or a .ps2.gz file path.",
           );
           if (!payload) return;
           try {
@@ -1477,7 +2074,39 @@ function bind() {
         }
       })
     );
-  $("play").addEventListener("click", play);
+  $("play").addEventListener("click", playButton);
+  // Play's menu: the adapter's other ways to start one session.
+  $("play-more").addEventListener("click", (e) => {
+    e.stopPropagation();
+    const menu = $("play-menu");
+    const open = menu.hidden;
+    closeMenus();
+    if (!open) return;
+    menu.innerHTML = state.variants
+      .map((v) => `<button data-variant="${escapeAttr(v.id)}" title="${escapeAttr(v.help)}">${escapeHtml(v.label)}</button>`)
+      .join("");
+    menu.querySelectorAll("[data-variant]").forEach((b) =>
+      b.addEventListener("click", () => play(b.dataset.variant)),
+    );
+    menu.hidden = false;
+  });
+  $("toast").addEventListener("click", () => $("toast").classList.remove("show"));
+
+  // Path fields: a picker next to each, so nobody has to type a path.
+  document.querySelectorAll("[data-pick]").forEach((b) =>
+    b.addEventListener("click", async () => {
+      const input = $(b.dataset.pick);
+      try {
+        input.value =
+          b.dataset.pick === "path-iso"
+            ? await call("pick_iso_path")
+            : await call("pick_folder", { start: input.value.trim() || null });
+      } catch (e) {
+        /* cancelled */
+      }
+    }),
+  );
+  $("open-saves").addEventListener("click", () => call("open_saves_folder").catch(() => {}));
 
   $("save-paths").addEventListener("click", async () => {
     const next = await call("set_paths", {
@@ -1489,39 +2118,138 @@ function bind() {
     toast("Paths saved");
   });
 
-  $("refresh-log").addEventListener("click", async () => {
-    const text = await call("log_tail", { lines: 80 });
-    $("log").textContent = text || "no log yet";
-    $("log").scrollTop = $("log").scrollHeight;
+  $("refresh-log").addEventListener("click", loadLog);
+  $("logbox").addEventListener("toggle", () => $("logbox").open && loadLog());
+  $("log-previous").addEventListener("click", () => {
+    logPrevious = !logPrevious;
+    $("log-previous").textContent = logPrevious ? "Current session" : "Previous session";
+    loadLog();
   });
+  $("copy-diagnostics").addEventListener("click", copyDiagnostics);
+  // While the game runs and the log is open, it follows the engine.
+  setInterval(() => {
+    if ($("logbox").open && state?.game?.running && !logPrevious && !document.hidden) loadLog();
+  }, 2000);
 
   $("build-engine").addEventListener("click", async () => {
-    const pid = await call("install");
-    toast(`Build started (pid ${pid}); this can take a while`);
+    await call("install");
+    toast("Build started; this can take a while");
+    pollBuild();
   });
 
   document.addEventListener("keydown", (e) => {
     if (e.ctrlKey && e.shiftKey && (e.key === "D" || e.key === "d")) {
       const on = localStorage.getItem("setupPreview") === "1";
       localStorage.setItem("setupPreview", on ? "0" : "1");
-      refreshState();
+      call("state").then((next) => render(next, true));
       return;
     }
-    if (e.key === "Enter" && !e.repeat && document.activeElement.tagName !== "INPUT") {
-      if (!$("play").disabled) play();
+    // Enter starts the game from anywhere that has no use for the key.
+    const tag = document.activeElement?.tagName;
+    if (e.key === "Enter" && !e.repeat && !dialogOpen() && !["INPUT", "TEXTAREA", "SELECT", "BUTTON", "SUMMARY", "A"].includes(tag)) {
+      if (!$("play").disabled && !state?.game?.running) play();
     }
   });
 
-  // Xbox pad: A starts the game, like the footer says.
-  const pad = { prevA: false };
-  const poll = () => {
-    const gp = navigator.getGamepads?.()[0];
-    if (gp) {
-      const a = !!(gp.buttons[0] && gp.buttons[0].pressed);
-      if (a && !pad.prevA && !$("play").disabled) play();
-      pad.prevA = a;
+  bindGamepad();
+}
+
+/* The pad drives the launcher like the footer says: d-pad or left stick
+   moves the focus, A presses, B goes back, LB/RB change the tab. Only while
+   the launcher is the window in front and no game is running: the pad
+   belongs to the game then. */
+function bindGamepad() {
+  const prev = {};
+  let stickAt = 0;
+  const focusables = () =>
+    [...document.querySelectorAll(
+      dialogOpen()
+        ? "#dialog button, #dialog input"
+        : "main button, main select, main input, main summary, main textarea, footer button, .menu:not([hidden]) button",
+    )].filter((el) => !el.disabled && el.offsetParent !== null);
+  const centre = (el) => {
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  };
+  // The nearest control in the pressed direction, measured from the
+  // focused one: straight ahead counts more than off to the side.
+  const move = (dx, dy) => {
+    const all = focusables();
+    const cur = all.includes(document.activeElement) ? document.activeElement : null;
+    if (!cur) return (all.find((el) => el.id === "play" && !el.disabled) ?? all[0])?.focus();
+    const from = centre(cur);
+    let best = null;
+    let bestScore = Infinity;
+    for (const el of all) {
+      if (el === cur) continue;
+      const to = centre(el);
+      const ahead = (to.x - from.x) * dx + (to.y - from.y) * dy;
+      if (ahead <= 4) continue;
+      const aside = Math.abs((to.x - from.x) * dy) + Math.abs((to.y - from.y) * dx);
+      const score = ahead + aside * 2.5;
+      if (score < bestScore) {
+        bestScore = score;
+        best = el;
+      }
     }
-    requestAnimationFrame(poll);
+    if (best) {
+      best.focus();
+      best.scrollIntoView({ block: "nearest" });
+    }
+  };
+  const stepTab = (by) => {
+    const i = TABS.indexOf(activeTab);
+    selectTab(TABS[(i + by + TABS.length) % TABS.length]);
+    document.querySelector(".tab.active")?.focus();
+  };
+  const actions = {
+    0: () => {
+      // A
+      const el = document.activeElement;
+      if (el && el !== document.body && focusables().includes(el)) {
+        if (el.tagName === "SELECT") {
+          el.selectedIndex = (el.selectedIndex + 1) % el.options.length;
+          el.dispatchEvent(new Event("change", { bubbles: true }));
+        } else if (el.tagName === "SUMMARY") el.parentElement.open = !el.parentElement.open;
+        else el.click();
+      } else if (!$("play").disabled) play();
+    },
+    1: () => {
+      // B
+      if (dialogOpen()) $("dialog")._close?.();
+      else if (document.querySelector(".menu:not([hidden])"))
+        document.querySelectorAll(".menu").forEach((m) => (m.hidden = true));
+      else document.activeElement?.blur?.();
+    },
+    4: () => !dialogOpen() && stepTab(-1),
+    5: () => !dialogOpen() && stepTab(1),
+    12: () => move(0, -1),
+    13: () => move(0, 1),
+    14: () => move(-1, 0),
+    15: () => move(1, 0),
+  };
+  const poll = () => {
+    // Not in front, or the game is up: the pad is not ours. Remember the
+    // buttons as held so a press made in the game does not fire here later.
+    const ours = document.hasFocus() && !document.hidden && !state?.game?.running;
+    const gp = [...(navigator.getGamepads?.() ?? [])].find(Boolean);
+    if (gp) {
+      for (const [index, run] of Object.entries(actions)) {
+        const down = !!gp.buttons[index]?.pressed;
+        if (ours && down && !prev[index]) run();
+        prev[index] = down;
+      }
+      const [x, y] = [gp.axes[0] ?? 0, gp.axes[1] ?? 0];
+      const pushed = Math.abs(x) > 0.6 || Math.abs(y) > 0.6;
+      if (ours && pushed && performance.now() - stickAt > 220) {
+        stickAt = performance.now();
+        if (Math.abs(x) > Math.abs(y)) move(Math.sign(x), 0);
+        else move(0, Math.sign(y));
+      }
+    }
+    // rAF stops in a hidden window by itself; unfocused it idles at 4 Hz.
+    if (document.hasFocus()) requestAnimationFrame(poll);
+    else setTimeout(poll, 250);
   };
   requestAnimationFrame(poll);
 }
@@ -1534,19 +2262,27 @@ function active() {
   return !document.hidden && document.hasFocus();
 }
 
+// A safety net only: everything the launcher does itself refreshes at once,
+// and coming back to the window does too (the engine's own F10 menu writes
+// the settings file while the game runs).
 setInterval(() => {
-  const tag = document.activeElement?.tagName;
-  if (active() && !["INPUT", "SELECT", "TEXTAREA"].includes(tag)) refreshState();
-}, 5000);
+  if (active()) refreshIfIdle();
+}, 15000);
 
 document.addEventListener("visibilitychange", () => {
-  if (active()) refreshState();
+  updateIdle();
+  if (active()) refreshIfIdle();
 });
-window.addEventListener("focus", refreshState);
+window.addEventListener("focus", () => {
+  updateIdle();
+  refreshIfIdle();
+});
+window.addEventListener("blur", updateIdle);
 
 if (hasTauri && window.__TAURI__.event) {
   window.__TAURI__.event.listen("textures-extract", (e) => texJobEvent("read", e.payload));
   window.__TAURI__.event.listen("textures-upscale", (e) => texJobEvent("upscale", e.payload));
+  window.__TAURI__.event.listen("game-exit", (e) => gameExited(e.payload));
 }
 
 // Close the Add-pack menu when clicking anywhere else.

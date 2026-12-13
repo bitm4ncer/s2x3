@@ -408,6 +408,7 @@ version = "0.0.1"
 dependencies = [
  "anyhow",
  "s2x3-core",
+ "tempfile",
 ]
 
 [[package]]

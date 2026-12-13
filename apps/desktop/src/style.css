@@ -2209,3 +2209,528 @@ details[open] > summary::before {
   font-size: 9px;
   color: var(--muted);
 }
+
+/* ── Session, dialogs, setup checks (launcher v0.1 polish) ──────── */
+
+/* Idle: the game is up or the window is in the background. Nothing in the
+   launcher should cost the game a frame, so every loop stops. */
+body.idle *,
+body.idle *::before,
+body.idle *::after {
+  animation-play-state: paused !important;
+}
+
+/* Field: reset + "changed from the default" marker */
+.field .control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.field-reset {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--steel);
+  cursor: pointer;
+  visibility: hidden;
+}
+
+.field.changed .field-reset {
+  visibility: visible;
+}
+
+.field-reset:hover,
+.field-reset:focus-visible {
+  background: rgba(11, 44, 75, 0.1);
+  color: var(--orange-dark);
+}
+
+.field.changed .label b::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 7px;
+  border-radius: 50%;
+  background: var(--orange);
+  vertical-align: middle;
+}
+
+.field.invalid input {
+  border-color: var(--red);
+  box-shadow: 0 0 0 3px rgba(214, 69, 69, 0.18);
+}
+
+.field.tall {
+  align-items: start;
+}
+
+.field textarea {
+  width: 260px;
+  max-width: 100%;
+  resize: vertical;
+  background: #ffffff;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  color: var(--ink);
+  padding: 7px 9px;
+  font-family: ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", monospace;
+  font-size: 11px;
+  outline: none;
+}
+
+.field textarea:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px rgba(47, 143, 212, 0.2);
+}
+
+.launch-options {
+  margin-top: 6px;
+  padding-top: 4px;
+  border-top: 2px solid rgba(11, 44, 75, 0.1);
+}
+
+.launch-options .field input[type="text"] {
+  width: 260px;
+  max-width: 260px;
+}
+
+.launch-options code {
+  font-size: 10px;
+}
+
+.launch-actions {
+  display: flex;
+  justify-content: flex-end;
+  padding-bottom: 4px;
+}
+
+.preset-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 0 10px;
+  border-bottom: 1px solid rgba(11, 44, 75, 0.08);
+}
+
+.preset-row .ghost.small {
+  margin: 0;
+}
+
+.preset-label {
+  margin-right: 4px;
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+/* Buttons that can be disabled must look it */
+.ghost:disabled,
+.play:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.ghost:disabled:hover {
+  background: rgba(255, 255, 255, 0.66);
+  color: var(--navy);
+}
+
+.ghost.primary {
+  background: var(--orangerib);
+  box-shadow: none;
+  color: #fff;
+}
+
+.ghost.danger {
+  background: var(--red);
+  box-shadow: none;
+  color: #fff;
+}
+
+:is(.ghost, .tab, .play, .play-more, .card-tool, .tex-tool, .tex-btn, .pill-switch, .field-reset, .prompt-card):focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+/* Play group: the ribbon plus its menu of other ways to start */
+.play-group {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.play-more {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  border: none;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.7);
+  box-shadow: inset 0 0 0 1px rgba(11, 44, 75, 0.16);
+  color: var(--navy);
+  cursor: pointer;
+}
+
+.play-more:hover {
+  background: var(--orangerib);
+  color: #fff;
+}
+
+.play-more[hidden] {
+  display: none;
+}
+
+.menu.play-menu {
+  top: auto;
+  bottom: calc(100% + 8px);
+}
+
+.play.running {
+  background: var(--navygrad);
+  box-shadow: 0 14px 30px rgba(3, 22, 43, 0.35);
+}
+
+.play.running .play-glyph {
+  display: none;
+}
+
+.hint kbd {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(11, 44, 75, 0.12);
+  font-family: var(--body);
+  font-size: 9.5px;
+  font-weight: 700;
+  color: var(--navy);
+}
+
+.hint kbd + kbd {
+  margin-left: -4px;
+}
+
+/* Notices: errors stay and can carry an action */
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.toast.show {
+  pointer-events: auto;
+}
+
+.toast-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.toast-action,
+.toast-close {
+  flex: none;
+  border: none;
+  cursor: pointer;
+  font-family: var(--body);
+}
+
+.toast-action {
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: var(--navygrad);
+  color: #fff;
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.toast-close {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.toast-close:hover {
+  background: rgba(143, 32, 32, 0.12);
+}
+
+/* Dialogs */
+.dialog-back {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(3, 22, 43, 0.45);
+}
+
+.dialog-back[hidden] {
+  display: none;
+}
+
+.dialog-box {
+  width: min(420px, 100%);
+  max-height: min(560px, 90vh);
+  overflow: auto;
+  padding: 20px 22px 16px;
+  border-radius: var(--radius);
+  background: var(--icegrad);
+  box-shadow: 0 24px 60px rgba(3, 22, 43, 0.45);
+  color: var(--ink);
+}
+
+.dialog-box h3 {
+  margin: 0 0 8px;
+  font-family: var(--display);
+  font-size: 17px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--navy);
+}
+
+.dialog-box p {
+  margin: 0 0 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--steel-2);
+}
+
+.dialog-box input[type="text"] {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  font-family: var(--body);
+  font-size: 13px;
+  outline: none;
+}
+
+.dialog-box input[type="text"]:focus {
+  border-color: var(--blue);
+  box-shadow: 0 0 0 3px rgba(47, 143, 212, 0.2);
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.dialog-actions .ghost.small {
+  margin: 0;
+  padding: 8px 16px;
+}
+
+.backup-list {
+  display: grid;
+  gap: 6px;
+}
+
+.backup-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.7);
+}
+
+.backup-row b {
+  display: block;
+  font-size: 12px;
+}
+
+.backup-row small {
+  display: block;
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.backup-row .ghost.small {
+  margin: 0;
+}
+
+.card-tool svg[fill="none"] {
+  fill: none;
+}
+
+/* Setup: what the machine needs before a build */
+.preflight {
+  display: grid;
+  gap: 5px;
+  margin: 10px 0 2px;
+  padding: 0;
+  list-style: none;
+}
+
+.preflight[hidden] {
+  display: none;
+}
+
+.preflight li {
+  display: grid;
+  grid-template-columns: 10px 78px minmax(0, 1fr);
+  align-items: baseline;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.preflight .pf-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--green);
+  align-self: center;
+}
+
+.preflight li.bad .pf-dot {
+  background: var(--red);
+}
+
+.preflight li.warn .pf-dot {
+  background: var(--orange-2);
+}
+
+.preflight b {
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.preflight small {
+  font-size: 10.5px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.preflight li.bad small {
+  color: #8f2020;
+}
+
+.build-step {
+  margin: 10px 0 0;
+  font-size: 10.5px;
+  color: var(--orange-dark);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.build-progress.determinate .build-bar {
+  animation: none;
+  transform: none;
+  left: 0;
+  transition: width 0.4s ease;
+}
+
+.job-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+/* Rig: update extras */
+.rig .rig-action > .ghost[hidden],
+.rig-changelog[hidden] {
+  display: none;
+}
+
+.rig .rig-action #rig-build-cancel,
+.rig .rig-action #rig-rollback {
+  grid-column: 2 / -1;
+  justify-self: start;
+}
+
+.rig-changelog {
+  grid-column: 1 / -1;
+  font-size: 10.5px;
+  color: var(--steel-2);
+}
+
+.rig-changelog summary {
+  cursor: pointer;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--orange-dark);
+}
+
+.rig-changelog ul {
+  margin: 6px 0 0;
+  padding-left: 16px;
+  max-height: 130px;
+  overflow: auto;
+}
+
+.rig-changelog li {
+  margin: 2px 0;
+  line-height: 1.35;
+}
+
+.path-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.path-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.path-row .ghost.small {
+  flex: none;
+  margin: 0;
+}
+
+.log-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.update-chip {
+  border: none;
+  cursor: pointer;
+  background: var(--orangerib);
+  color: #fff;
+  font-family: var(--body);
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.update-chip[hidden] {
+  display: none;
+}
+
+.path-row {
+  margin-top: 5px;
+}
+
+.paths .path-row input {
+  margin-top: 0;
+}
+
+/* These sit next to `.fields` in the card and share its side padding. */
+.preset-row {
+  margin: 0 20px;
+}
+
+.launch-options {
+  margin: 6px 20px 14px;
+}
