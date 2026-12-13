@@ -246,12 +246,15 @@ report a readable error.
 | Trick spin controls on a stick | Not upstream; local engine branch `s2x3/stick-tricks` |
 | Offline texture extraction | Not upstream; local engine branch `s2x3/dump-textures` |
 | Tricky event pictures | Not upstream; local engine branch `s2x3/event-pictures` |
+| Plugin peaks off the career's Select Peak screen | Open, engine PR #209 |
+| Tricky logo in its own colours | Open, plugin PR #2 (`npiriou/ssx3-decomp-more`) |
 
 ### Known issues
 
 - Parts of the upscale show no fine-grained progress (the tool reports per chunk).
 - The new session, setup and job handling is tested on Linux; the Windows paths (process tree kill, PowerShell tool probe) are written but untested.
 - Some sheets with PlayStation prompts are not matched by the Xbox patch yet.
+- With the Tricky courses on, "Peak Tricky" shows up in the career's Transport menu on top of "All Mountain" (engine, fix in PR #209), and its logo has the wrong colours (plugin, fix in PR #2). Until both are merged, switch the courses off for career play.
 - The Tricky sky dome and the Tricky music are unfinished.
 
 The full list is in [backlog.md](backlog.md); engine bugs are tracked per note

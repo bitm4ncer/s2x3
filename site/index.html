@@ -195,9 +195,9 @@
         <aside class="whatsnew" aria-label="What's new">
           <h2>what's new</h2>
           <p>
-            <b>25.11.2026</b> — Save export &amp; import is in: timestamped
-            backups before anything is replaced. Alpha <b>0.0.1</b> rolling on
-            Linux + Windows.
+            <b>13.12.2026</b> — Texture packs, memory card profiles and SSX
+            Tricky courses are in the source build. The <b>0.0.1</b> installer
+            is older and does not have them yet.
           </p>
           <a href="https://github.com/bitm4ncer/s2x3/commits/main">Latest changes &gt;&gt;</a>
         </aside>
@@ -208,12 +208,12 @@
         <div class="ticker-track">
           <span>★ s2X3 ALPHA 0.0.1 IN DEVELOPMENT</span>
           <span>★ LINUX + WINDOWS ALPHA · MACOS NEXT</span>
-          <span>★ SAVE EXPORT &amp; IMPORT IS IN</span>
+          <span>★ TEXTURE PACKS + TRICKY COURSES IN THE SOURCE BUILD</span>
           <span>★ NO GAME DATA, EVER</span>
           <span>★ BRING YOUR OWN DISC</span>
           <span>★ s2X3 ALPHA 0.0.1 IN DEVELOPMENT</span>
           <span>★ LINUX + WINDOWS ALPHA · MACOS NEXT</span>
-          <span>★ SAVE EXPORT &amp; IMPORT IS IN</span>
+          <span>★ TEXTURE PACKS + TRICKY COURSES IN THE SOURCE BUILD</span>
           <span>★ NO GAME DATA, EVER</span>
           <span>★ BRING YOUR OWN DISC</span>
         </div>
@@ -257,7 +257,7 @@
                 </svg>
               </div>
               <h3>Settings that stay</h3>
-              <p>Every engine option is generated from a schema. Changes from the F10 overlay are merged, never wiped.</p>
+              <p>Every engine option in one place, with presets and a reset per option. Changes from the F10 overlay are merged, never wiped.</p>
             </article>
 
             <article class="feat">
@@ -270,7 +270,7 @@
                 </svg>
               </div>
               <h3>Engine setup</h3>
-              <p>Download and build <a href="https://github.com/andersfischernielsen/ssx3-decomp">ssx3-decomp</a> from the app, with an update check when the repository moves.</p>
+              <p>Download and build <a href="https://github.com/andersfischernielsen/ssx3-decomp">ssx3-decomp</a> from the app. Updates list what is new, and the build before the last update is one click away.</p>
             </article>
 
             <article class="feat">
@@ -284,7 +284,7 @@
                 </svg>
               </div>
               <h3>Saves</h3>
-              <p>Export and import the PS2 memory card with timestamped backups before anything is replaced.</p>
+              <p>Memory card profiles, export and import, and a backup of the active card before every launch.</p>
             </article>
 
             <article class="feat">
@@ -300,7 +300,7 @@
                 </svg>
               </div>
               <h3>Trick spin controls</h3>
-              <p>Cross pad, left stick or right stick, with air gating so acceleration never flips by accident.</p>
+              <p>Cross pad, left stick or right stick, with air gating so acceleration never flips by accident. Needs an engine branch that is not upstream yet.</p>
             </article>
 
             <article class="feat">
@@ -317,7 +317,45 @@
                 </svg>
               </div>
               <h3>Xbox and PlayStation 2 controller buttons</h3>
-              <p>Button prompts follow the connected pad type, so every hint reads like the console original.</p>
+              <p>Xbox prompts by default, PlayStation 2 as a setting. The launcher patches the game's own button textures to match, and you can drive it with the pad.</p>
+            </article>
+
+            <article class="feat">
+              <div class="feat-ico" aria-hidden="true">
+                <svg viewBox="0 0 48 48">
+                  <rect x="15" y="7" width="26" height="26" rx="4" fill="url(#g-chrome-y2k)" stroke="#0b2c4b" stroke-width="2.4" opacity="0.75" />
+                  <rect x="7" y="15" width="26" height="26" rx="4" fill="url(#g-chrome-y2k)" stroke="#0b2c4b" stroke-width="2.4" />
+                  <path d="M11 37l7-9 5 5 4-6 3 10z" fill="#0b2c4b" opacity="0.8" />
+                  <circle cx="26" cy="22" r="3.4" fill="url(#g-orb-orange)" stroke="#0b2c4b" stroke-width="1.6" />
+                </svg>
+              </div>
+              <h3>Texture packs</h3>
+              <p>Reads the textures from your disc, takes packs from a zip or a folder and can upscale the whole set to HD on your own GPU.</p>
+            </article>
+
+            <article class="feat">
+              <div class="feat-ico" aria-hidden="true">
+                <svg viewBox="0 0 48 48">
+                  <path d="M5 40L19 14l7 11 4-6 13 21z" fill="url(#g-chrome-y2k)" stroke="#0b2c4b" stroke-width="2.4" stroke-linejoin="round" />
+                  <path d="M15.5 20.5l3.5-6.5 4 6.3-3 2.2-2-2z" fill="#ffffff" stroke="#0b2c4b" stroke-width="1.4" stroke-linejoin="round" />
+                  <path d="M33 19V6" stroke="#0b2c4b" stroke-width="2.2" stroke-linecap="round" />
+                  <path d="M33 6l9 3.5-9 3.5z" fill="url(#g-orb-orange)" stroke="#0b2c4b" stroke-width="1.6" stroke-linejoin="round" />
+                </svg>
+              </div>
+              <h3>SSX Tricky courses</h3>
+              <p>19 courses as an extra peak, made from your own SSX Tricky disc through the engine's plugin system. One switch turns them on and off.</p>
+            </article>
+
+            <article class="feat">
+              <div class="feat-ico" aria-hidden="true">
+                <svg viewBox="0 0 48 48">
+                  <circle cx="24" cy="24" r="17" fill="url(#g-chrome-y2k)" stroke="#0b2c4b" stroke-width="2.4" />
+                  <ellipse cx="19" cy="14" rx="10" ry="3.4" fill="#ffffff" opacity="0.7" />
+                  <path d="M20 16.5v15l12.5-7.5z" fill="url(#g-orb-orange)" stroke="#0b2c4b" stroke-width="2" stroke-linejoin="round" />
+                </svg>
+              </div>
+              <h3>The session</h3>
+              <p>Play becomes Stop with a running clock. If the game ends unexpectedly, the notice stays and one button copies everything a bug report needs.</p>
             </article>
           </div>
         </section>
@@ -361,6 +399,11 @@
                 open-source fan project there is no signing certificate, so
                 Windows may show a SmartScreen warning. If in doubt, build it
                 yourself from <a href="https://github.com/bitm4ncer/s2x3">source</a>.
+              </p>
+              <p class="tiny disclaimer">
+                The 0.0.1 installer is from November. Texture packs, memory
+                card profiles and the Tricky courses came later and are only
+                in a build from source for now.
               </p>
               <p class="links">
                 <a href="https://github.com/bitm4ncer/s2x3/releases">Releases &gt;&gt;</a>
@@ -434,9 +477,10 @@
           <div class="status-split">
             <div class="status-copy">
               <p class="body-copy">
-                The launcher, settings, saves and engine setup work on Linux, with a
-                Windows alpha installer available now. macOS follows. Menus and intro
-                fill, performance presets, Tricky courses and audio are on the roadmap.
+                The launcher, settings, saves, texture packs and engine setup work on
+                Linux, with a Windows alpha installer available now. macOS follows.
+                The Tricky courses run; their sky dome, music, voices and HUD are on
+                the roadmap, and online play waits for the engine.
               </p>
               <table class="status-table">
                 <thead>
@@ -464,14 +508,22 @@
                   </tr>
                   <tr>
                     <td>Menu fill</td>
-                    <td><span class="state"><span class="meter m-part" role="img" aria-label="Next"><i></i></span><b>Next</b></span></td>
+                    <td><span class="state"><span class="meter m-full" role="img" aria-label="Done"><i></i></span><b>Done</b></span></td>
+                  </tr>
+                  <tr>
+                    <td>Texture packs</td>
+                    <td><span class="state"><span class="meter m-full" role="img" aria-label="Done"><i></i></span><b>Done</b></span></td>
                   </tr>
                   <tr>
                     <td>Tricky courses</td>
-                    <td><span class="state"><span class="meter m-none" role="img" aria-label="Later"><i></i></span><b>Later</b></span></td>
+                    <td><span class="state"><span class="meter m-full" role="img" aria-label="Done"><i></i></span><b>Done</b></span></td>
                   </tr>
                   <tr>
-                    <td>Multiplayer</td>
+                    <td>Tricky music, voices, HUD</td>
+                    <td><span class="state"><span class="meter m-part" role="img" aria-label="Next"><i></i></span><b>Next</b></span></td>
+                  </tr>
+                  <tr>
+                    <td>Online play</td>
                     <td><span class="state"><span class="meter m-none" role="img" aria-label="Later"><i></i></span><b>Later</b></span></td>
                   </tr>
                 </tbody>
@@ -538,7 +590,10 @@
                 The native port, recompiler and renderer come from
                 <a href="https://github.com/andersfischernielsen/ssx3-decomp">ssx3-decomp</a>, written by
                 <a href="https://github.com/andersfischernielsen">Anders Fischer Nielsen</a>
-                and released under the MIT license.
+                and released under the MIT license. The engine has its own small launcher,
+                <a href="https://github.com/andersfischernielsen/ssx3-decomp/releases/latest">SSX3-Launcher</a>:
+                take it if you only want to build and play. The Tricky courses are the work of
+                <a href="https://github.com/npiriou/ssx3-decomp-more">npiriou</a>.
               </p>
               <p class="legal">
                 <strong>Own disc required.</strong> s2X3 ships no game data and
