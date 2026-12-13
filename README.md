@@ -44,8 +44,12 @@ no engine code and no game data. You bring your own USA disc image.
 
 - **Disc detection**: finds the USA disc image (`SLUS_207.72`), reads its boot serial and size, and blocks Play until engine and disc are ready.
 - **One click play**: starts the native port as a child process; the launcher stays responsive and shows the engine log.
-- **First run**: drop the ISO into the window, then **download & install** clones `ssx3-decomp`, runs its setup and builds it, with the build log in the app.
-- **Engine update**: the rig shows the engine commit and how far it is behind the engine repository. **Update** fast-forwards, sets up and rebuilds, and reports a failure with the last log line.
+- **The session**: while the game runs, Play is a Stop button with the running clock, and a second start is refused. The rig counts play time. When the game ends unexpectedly the notice stays, with the last log line and **Copy diagnostics** for a bug report; the previous session's log is kept.
+- **Other ways to play**: the arrow next to Play starts one session windowed, fullscreen or in safe mode (emulated renderer and sound) without touching the saved settings.
+- **Straight into the game**: `s2x3-desktop --play` starts the game without the launcher window, for a desktop shortcut or a game library.
+- **Controller**: d-pad or stick moves the focus, A selects, B goes back, LB/RB change the tab. The pad belongs to the game while it runs.
+- **First run**: drop the ISO into the window. The engine card lists what a build needs (Git, Rust, Python, disk space) before **download & install** clones `ssx3-decomp`, runs its setup and builds it, with cargo's progress, the log and a Cancel button.
+- **Engine update**: the rig shows the engine commit, how far it is behind the engine repository and what the new commits are. **Update** fast-forwards, sets up and rebuilds, and reports a failure with the last log line. The build it replaces is kept: **Previous build** swaps it back in.
 
 ### Settings
 
@@ -55,25 +59,29 @@ engine's own config file and merged with changes made in the in-game overlay
 
 | Tab | Options |
 | --- | --- |
-| **Display** | Updates per second (60 to 240 Hz), aspect (follow the window, 4:3, 16:9, stretch, cover), fullscreen, skip intro movies, host clock, race HUD at the screen edges |
-| **Graphics** | Internal resolution, render size, render resolution, field of view, anisotropic filtering, texture sharpness, anti-aliasing, ambient occlusion, bloom, real-time lighting, snow sparkle |
+| **Display** | Game rate (60 to 240 Hz), menu aspect (fill, stock 4:3, dynamic), race HUD (fill, 16:9, stock), fullscreen, skip intro movies, host clock |
+| **Graphics** | Presets (Original, Enhanced, Performance), internal resolution, render size, render resolution, field of view, anisotropic filtering, texture sharpness, anti-aliasing (FXAA), ambient occlusion (fast, full), bloom (original, modern, off), real-time lighting, snow sparkle |
 | **Controls** | Button prompts (PlayStation 2 or Xbox), second controller, trick spin controls (cross pad, left stick or right stick) |
 | **Textures** | Texture packs, Xbox button patch, HD upscale (see below) |
 | **Tricky** | SSX Tricky courses as a plugin (see below) |
-| **Advanced** | Keep speed when slow, fast math, renderer, sound, pads and memory card, game files |
+| **Advanced** | Keep speed when slow, fast math, renderer, sound, pads and memory card, game files; launch options: programs to start the game through (`gamemoderun`, `mangohud`, ...) and extra environment |
+
+The keys and values follow the engine's own settings table; an unset value is
+the engine's default. A setting changed from the default is marked and has a
+reset button.
 
 ### Saves
 
 - **Memory card profiles**: create, duplicate, rename, delete and switch between cards; the active one is passed to the engine.
 - **Export and import**: a card as a file, or as a short text hash to copy and paste to another player.
-- **Backups**: importing a save file over the memory card keeps a timestamped copy of the old one.
+- **Backups**: every launch first copies the active card when it has changed (the last 10 per card are kept), and so does deleting or restoring one. The clock button on a card lists its backups and restores one.
 
 ### Textures
 
 - **Offline extraction**: reads every texture sheet from your disc into a local dump without starting the game; each game session adds the textures only seen at runtime.
-- **Texture packs**: import a pack from a zip or a folder, switch packs on and off, remove them. Enabled packs are merged into one active set for the engine.
+- **Texture packs**: import a pack from a zip or a folder, switch packs on and off, remove them. Enabled packs are merged into one active set for the engine (hard links, so no second copy on disk); when two packs replace the same texture, the arrows set which one wins.
 - **Xbox prompts in the game**: with Xbox prompts selected, the launcher patches the sheets that carry the PlayStation face buttons, shoulder buttons and controller drawing, as a generated pack.
-- **HD upscale**: upscales the dump into an HD pack with Real-ESRGAN (needs a Vulkan GPU), with streamed progress and retry.
+- **HD upscale**: upscales the dump into an HD pack with Real-ESRGAN (needs a Vulkan GPU), with streamed progress, retry and Cancel. Closing the launcher ends a running job.
 
 ### SSX Tricky courses
 
@@ -183,14 +191,14 @@ docs/                  architecture, troubleshooting, upstream engine notes
 
 ## Status
 
-Alpha, as of 2026-12-12. Linux is the daily driver; Windows is built and
+Alpha, as of 2026-12-13. Linux is the daily driver; Windows is built and
 released; macOS is planned.
 
 ### Works
 
-- Detection, settings, launch, engine log
-- Engine download, build and update from the app
-- Memory card profiles, export and import
+- Detection, settings, presets, launch, session state, engine log, diagnostics
+- Engine download, build, update and previous-build swap from the app
+- Memory card profiles, export and import, automatic backups
 - Texture packs, the generated Xbox prompt pack and the HD upscale
 - SSX Tricky courses: download, prepare from your disc, build the front end
 
@@ -211,8 +219,8 @@ report a readable error.
 
 ### Known issues
 
-- Closing the launcher during a texture job leaves the upscale processes running.
-- The HD pack merge and parts of the upscale show no fine-grained progress.
+- Parts of the upscale show no fine-grained progress (the tool reports per chunk).
+- The new session, setup and job handling is tested on Linux; the Windows paths (process tree kill, PowerShell tool probe) are written but untested.
 - Some sheets with PlayStation prompts are not matched by the Xbox patch yet.
 - The Tricky sky dome and the Tricky music are unfinished.
 
@@ -221,9 +229,8 @@ in [docs/upstream/](docs/upstream/).
 
 ### Planned
 
-- Installer wizard with toolchain and disk-space checks
-- Controller navigation in the launcher, crash and diagnostics capture
-- Performance presets for integrated GPUs
+- In-app launcher updates (today: a note when a newer release exists)
+- A content security policy for the web view, single-instance and window-state handling
 - Tricky audio dub from the user's own disc
 - Web companion, no game code hosted
 - LAN and online multiplayer, later

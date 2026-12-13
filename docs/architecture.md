@@ -30,6 +30,27 @@ Rules:
    per-engine save folder. Cross-engine conversion is a later, separate
    research item - the formats and regions differ.
 
+## Launcher state
+
+Three pieces of process-wide state keep the desktop app honest; all three
+live outside the UI, so the CLI and `--play` get the same behaviour.
+
+- **Config changes go through `Config::update`** (`s2x3-core`): load the
+  file as it is now, apply the change, write it atomically (temp file +
+  rename), serialised by one lock. A job that finishes an hour later (an
+  upscale, a game session) therefore never writes back the config it read
+  when it started.
+- **Jobs are registered in `s2x3_core::proc`**: engine build, texture read,
+  upscale and plugin jobs each lead their own process group, can be
+  cancelled by kind, and are ended when the launcher exits. The game is not
+  a job: it keeps running when the launcher closes.
+- **The play session** (`apps/desktop/src-tauri/src/game.rs`): one game at
+  a time, with its pid, start time and how it ended. The adapter backs up
+  the memory card and rotates the log before each start.
+
+Commands that touch the disk or start a process are `#[tauri::command(async)]`
+so they run off the main thread; the window never waits for them.
+
 ## Adapters
 
 `EngineAdapter` (see `crates/s2x3-core/src/lib.rs`):
@@ -38,10 +59,16 @@ Rules:
 fn id() -> &'static str;
 fn capabilities() -> Capabilities;
 fn detect() -> Detection;                 // engine + disc, with notes
-fn settings_schema() -> &'static [SettingsField];
+fn settings_schema() -> &'static [SettingsField];   // incl. group, choice labels
+fn presets() / launch_variants() -> &'static [Preset];
 fn read_settings() / write_settings();
 fn launch(&LaunchConfig) -> Result<Child>;
 ```
+
+The schema is the engine's own settings table in launcher form: the same
+keys and values, `""` meaning "unset, engine default". Which tab a field
+sits in (`group`), the names of its choices, the presets and the Play
+button's variants are adapter data; the UI contains no setting keys.
 
 ### ps2-rust
 

@@ -2,6 +2,45 @@
 
 Offene Punkte, neueste zuerst. Erledigtes abhaken oder streichen.
 
+## Launcher: Stabilität, Session, Setup (Stand 2026-12-13)
+
+Umgesetzt am 2026-12-13 (nicht committet, siehe Arbeitsverzeichnis):
+zentraler Config-Zugriff (`Config::update`, atomar), Job-Registry mit
+Abbrechen und Kill beim Beenden (`s2x3_core::proc`), Session-Zustand
+(Stop, Spielzeit, Crash-Hinweis, Diagnose), Schema nach der Engine-Tabelle,
+Presets, Play-Varianten, `--play`, Karten-Backups, Preflight, Build-Fortschritt,
+Changelog, Previous-Build, CI- und Release-Workflow.
+
+- [ ] **Im echten Fenster durchklicken.** Die UI ist per Headless-Chromium
+      gegen den Mock geprüft (33 Interaktionen), das Backend gegen die echte
+      Installation (`--play`, Statusbefehle). Nicht von Hand im Tauri-Fenster
+      geklickt: Dialoge, Play-Menü, Backups, Controller-Navigation, Stop.
+- [ ] **Windows ungetestet:** Prozessbaum-Kill (`taskkill /T`), der
+      PowerShell-Preflight (`Get-Command`, `PSDrive.Free`) und Hardlinks im
+      Merge (NTFS, gleiches Laufwerk; sonst Kopie).
+- [ ] **Alte Werte in `ssx3-settings.cfg`.** Das Schema folgt jetzt der
+      Engine-Tabelle (`SSX3_AA=fxaa`, `SSX3_BLOOM=modern|off`,
+      `SSX3_MENU_ASPECT` statt `SSX3_ASPECT`). Alte Einträge (`SSX3_AA=1`,
+      `SSX3_ASPECT=16:9`, `SSX3_TICK_HZ=60`) wertet die Engine als Default;
+      die UI zeigt den Default und räumt den Schlüssel beim ersten Speichern
+      im jeweiligen Tab auf. `SSX3_ASPECT` bleibt als toter Eintrag stehen.
+- [ ] **Schema und Engine driften wieder auseinander, sobald die Engine eine
+      Einstellung ändert.** Ein `ssx3 settings --json` upstream (wie
+      `plugins list --json`) würde die Tabelle aus der Engine liefern.
+- [ ] **CSP ist weiter `null`.** Eine Policy braucht einen Test im echten
+      Fenster (Asset-Protokoll für Pack-Previews, IPC).
+- [ ] **Launcher-Update ist nur ein Hinweis** (Tags per `git ls-remote`).
+      Echter In-App-Updater braucht Signaturschlüssel und einen
+      Update-Endpunkt (`tauri-plugin-updater`).
+- [ ] **Single-Instance und Fensterzustand** fehlen (zwei Tauri-Plugins).
+- [ ] **Stop beendet auf Linux nur den gestarteten Prozess.** Mit einem
+      Wrapper, der sich nicht per `exec` ersetzt (z. B. `gamescope`), hängt es
+      davon ab, dass der Wrapper sein Kind mitnimmt.
+- [ ] **CI und Release-Workflow sind neu und noch nie gelaufen**
+      (`.github/workflows/ci.yml`, Linux-Job in `release.yml`).
+- [ ] **`main.js` ist auf rund 2.300 Zeilen gewachsen.** In ES-Module
+      teilen; DTO-Typen aus Rust erzeugen, damit der Mock nicht abweicht.
+
 ## Texturen / Xbox-Buttons / HD-Upscale (Stand 2026-12-12)
 
 Pipeline: ISO → Offline-Extraktion (`ssx3 dump-textures`, alle SSH-Sheets) →
@@ -23,10 +62,10 @@ Hintergrund: `docs/handoff/2026-11-27-textures.md`.
 - [x] **Textures-Tab-Design und Tab-Wechsel.** Disc-Status mit Anzahl/Lesedatum,
       HD-Zeile, Pack-Grid, einheitliche Icons und Größen (`2e10b3b`); das
       Tricky-Panel leckt nicht mehr in den Textures-Tab (`7b4fdb0`).
-- [ ] **Launcher schließen während eines Texture-Jobs hinterlässt verwaiste
-      Python-/Real-ESRGAN-Prozesse.** Das Ergebnis wird nie als Pack übernommen,
-      `.upscale-work` bleibt liegen. Beim App-Exit den Job-Baum beenden oder
-      den Job beim nächsten Start erkennen/übernehmen. (Zweimal beobachtet.)
+- [x] **Launcher schließen während eines Texture-Jobs hinterlässt verwaiste
+      Python-/Real-ESRGAN-Prozesse.** Jobs laufen in eigener Prozessgruppe und
+      werden beim App-Exit beendet (`s2x3_core::proc`); Abbrechen-Knopf in der
+      UI. Unter Windows ungetestet. `.upscale-work` räumt der nächste Lauf weg.
 - [ ] **Batch-Fortschritt ist chunkweise.** Die UI zeigt minutenlang
       „batch N: 256 textures“, dann einen Schub `[i/n]`-Zeilen. Fortschritt pro
       Chunk (Start/Fertig/ETA) oder kleinere Chunks gegen mehr Startkosten
@@ -34,12 +73,14 @@ Hintergrund: `docs/handoff/2026-11-27-textures.md`.
 - [ ] **Per-Image-Pfad bricht bei manchen Texturen ab.** 30er-Benchmark: nur 10
       Ausgaben, dann Ende; die konkrete Exception wurde nicht isoliert. Batch
       hat einen Fallback, aber die Ursache (kaputtes PNG, Modell/VRAM?) sollte
-      reproduziert werden.
+      reproduziert werden. Möglicher Auslöser im Launcher behoben (2026-12-13):
+      `run_tool` las stderr erst nach dem Exit, ein Tool mit viel
+      stderr-Ausgabe blockierte am vollen Pipe-Puffer. Noch einmal messen.
 - [ ] **`--jobs 8` crasht** (`0xC0000005`, 888 s für 27 Ausgaben). Batch
       ignoriert `--jobs`; den Schalter im Tool klemmen oder klar dokumentieren.
-- [ ] **HD-Pack-Merge hat keinen Fortschritt.** Nach dem Upscale kopiert
-      `enable_and_merge` alle HD-Texturen nach `active/` (doppelter
-      Plattenplatz, kann lange dauern), ohne Event. Status/Progress ergänzen.
+- [x] **HD-Pack-Merge hat keinen Fortschritt.** Der Merge legt Hardlinks an
+      (Kopie nur als Fallback über Laufwerksgrenzen) und sucht per `HashSet`:
+      kein doppelter Plattenplatz, praktisch sofort fertig.
 - [ ] **Restliche PS2-Art in nicht gematchten Sheets.** Der Patch trifft nur
       256×256-Sheets, deren Face-Slots exakt `assets/glyphs/ps2-slot{1..4}.png`
       entsprechen. Sheets mit anderem Slot-Layout (oder ein dritter
@@ -160,8 +201,8 @@ gegen `andersfischernielsen/ssx3-decomp` `main` (`c930326`, PR #198):
       HUD-Varianten, die dort laut Kommentar eigene Art tragen. Gegen einen
       echten Dump prüfen, dann die Prüfung einhängen oder die Funktion
       löschen (auf dem Linux-Rechner liegt kein Dump).
-- [ ] **`cargo fmt` fehlt auf dem Linux-Rechner** (`rustup component add
-      rustfmt`); die Format-Prüfung aus `AGENTS.md` läuft dort nicht.
+- [x] **`cargo fmt` fehlt auf dem Linux-Rechner**: `rustfmt` ist installiert
+      (2026-12-13), der Code ist formatiert. `clippy` fehlt weiterhin.
 - [x] **Button-Art ist getrackt** (`8e57da8`); fehlt eine Datei, fällt der
       Launcher auf Inline-SVG zurück (`7081016`).
 - [ ] **`assets/glyphs/ps2-slot{1..4}.png` sind aus dem Spiel geschnittene

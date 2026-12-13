@@ -40,9 +40,13 @@ Play and get into the game; the app never blocks on the engine.
   and region, choose save folder.
 - Engine setup: clone/pin `ssx3-decomp`, run its setup (`cargo setup`) with
   `SSX3_ISO`, show progress, run the build, verify the binary.
-- Disk-space and toolchain checks (Rust, Python).
+- Disk-space and toolchain checks (Git, Rust, Python): done, shown in the
+  engine card before the build.
 - Desktop entry and icon (Linux), shortcut (Windows), app bundle (macOS).
-- Version pinning and an update check for the launcher and the engine.
+  `s2x3-desktop --play` is the target for a "play directly" shortcut.
+- Version pinning and an update check for the launcher and the engine: the
+  engine check with changelog and previous-build swap is done; the launcher
+  shows a note when a newer release exists (no in-app update yet).
 
 Acceptance: from a clean machine with Rust installed, the wizard ends in a
 playable game without a terminal.
@@ -51,10 +55,11 @@ playable game without a terminal.
 
 - Fix the depth-readback stalls (`depth of frame N: the readback never
   completed`) on Intel/Mesa; measure frame times, not just fps.
-- Controller navigation in the launcher (d-pad, A/B), hot-plug.
+- Controller navigation in the launcher (d-pad, A/B, LB/RB): done.
 - Xbox button prompts **in the game** via the engine's texture replacement
   (`textures/replace/<hash>.png`), shipped as an optional own-art pack.
-- Crash/log capture, "copy diagnostics" button.
+- Crash/log capture, "copy diagnostics" button: done (exit code, last log
+  lines, the previous session's log is kept).
 
 Acceptance: stable frame pacing on the reference laptop; prompts match the
 connected pad.
