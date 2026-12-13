@@ -1,16 +1,50 @@
 name: release
 
+# Builds the installers and attaches them to a draft release. The version
+# comes from the input; it must match `version` in
+# apps/desktop/src-tauri/tauri.conf.json and Cargo.toml.
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, without the v (e.g. 0.1.0)"
+        required: true
+        type: string
 
 permissions:
   contents: write
 
 jobs:
-  windows:
-    runs-on: windows-latest
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            bundles: nsis,msi
+          - name: Linux
+            os: ubuntu-22.04
+            bundles: appimage,deb,rpm
     steps:
       - uses: actions/checkout@v4
+
+      - name: Check the version matches the sources
+        shell: bash
+        run: |
+          have=$(grep -m1 '"version"' apps/desktop/src-tauri/tauri.conf.json | sed -E 's/.*"version": *"([^"]+)".*/\1/')
+          if [ "$have" != "${{ inputs.version }}" ]; then
+            echo "tauri.conf.json says $have, the release asks for ${{ inputs.version }}" >&2
+            exit 1
+          fi
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libayatana-appindicator3-dev patchelf
 
       - uses: actions/setup-node@v4
         with:
@@ -33,20 +67,20 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           projectPath: apps/desktop
-          tagName: v0.0.1
-          releaseName: "s2X3 v0.0.1 — Windows alpha"
+          tagName: v${{ inputs.version }}
+          releaseName: "s2X3 v${{ inputs.version }}"
           releaseBody: |
-            Windows installer for **s2X3 v0.0.1**, the unofficial SSX 3 launcher.
+            Installers for **s2X3 v${{ inputs.version }}**, the unofficial SSX 3 launcher.
 
             - Windows 10/11, 64-bit; WebView2 is bootstrapped by the installer.
+            - Linux: AppImage, .deb and .rpm (WebKitGTK 4.1).
             - You need your own USA disc image (`SLUS_207.72`).
             - No game data, no ISO and no engine code is included.
-            - Linux is the daily-driver; Windows engine setup is experimental.
-            - Unsigned alpha build; Windows SmartScreen may warn.
+            - Unsigned builds; Windows SmartScreen may warn.
 
             Source and license: <https://github.com/bitm4ncer/s2x3> (GPL-3.0-or-later).
 
             SSX is a trademark of Electronic Arts. s2X3 is not affiliated with EA.
           releaseDraft: true
           prerelease: false
-          args: ""
+          args: --bundles ${{ matrix.bundles }}

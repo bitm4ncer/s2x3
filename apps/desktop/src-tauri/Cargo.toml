@@ -33,3 +33,11 @@ s2x3-engines = { path = "../../../crates/s2x3-engines" }
 rfd = { version = "0.15", default-features = false, features = ["gtk3"] }
 [dev-dependencies]
 tempfile = "3"
+
+# The launcher is a small shell around a web view: build it for size and
+# strip it. Start-up is I/O bound, so nothing is lost.
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
