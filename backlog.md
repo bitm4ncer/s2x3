@@ -4,7 +4,7 @@ Offene Punkte, neueste zuerst. Erledigtes abhaken oder streichen.
 
 ## Launcher: Stabilität, Session, Setup (Stand 2026-12-13)
 
-Umgesetzt am 2026-12-13 (nicht committet, siehe Arbeitsverzeichnis):
+Umgesetzt am 2026-12-13 (Commit `478e996`):
 zentraler Config-Zugriff (`Config::update`, atomar), Job-Registry mit
 Abbrechen und Kill beim Beenden (`s2x3_core::proc`), Session-Zustand
 (Stop, Spielzeit, Crash-Hinweis, Diagnose), Schema nach der Engine-Tabelle,
