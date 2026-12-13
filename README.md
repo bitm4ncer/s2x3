@@ -7,7 +7,7 @@
 <h1 align="center">s2X3</h1>
 
 <p align="center">
-  <strong>A clean launcher and installer for the native SSX 3 port on PlayStation 2.</strong><br>
+  <strong>Settings, saves, texture packs and SSX Tricky courses for the native SSX 3 port.</strong><br>
   Your disc, your settings, one place.
 </p>
 
@@ -33,6 +33,27 @@ process and keeps paths, saves, textures and logs in one place.
 
 It is not an emulator, not a recompiler and not a game distribution. It ships
 no engine code and no game data. You bring your own USA disc image.
+
+### s2X3 and the engine's own launcher
+
+Since December 2026 the engine has its own launcher,
+[`SSX3-Launcher`](https://github.com/andersfischernielsen/ssx3-decomp/releases/latest).
+It does one job: pick your ISO, download and build the latest engine release,
+play. If that is all you want, use it.
+
+s2X3 is for what comes after the first start. The two do not share files, so
+you can have both.
+
+| | SSX3-Launcher (engine) | s2X3 |
+| --- | --- | --- |
+| Download, build and update the engine | Release tags, from a source archive | The engine repository's main branch, with Git |
+| Play | Yes | Yes, plus windowed, fullscreen and safe-mode starts, `--play` |
+| Settings | In the game (F10) | Every engine option, presets, reset per field |
+| Memory cards | The engine's one card | Profiles, export and import, automatic backups |
+| Texture packs | No | Import, order, Xbox prompts, HD upscale |
+| SSX Tricky courses | No | Download, prepare from your disc, build |
+| Session | No | Stop, play time, crash notice, diagnostics |
+| Systems | Windows, Linux, macOS | Linux, Windows |
 
 ![s2X3 launcher](docs/assets/launcher.png)
 

@@ -4,6 +4,11 @@ s2X3 is a launcher and installer for SSX 3 ports. The first engine is the
 PlayStation 2 / Rust port (`ssx3-decomp`); the Xbox recomp can follow as a
 second adapter.
 
+Since December 2026 the engine ships its own launcher (`SSX3-Launcher`:
+pick the ISO, build the latest release, play). s2X3 does not compete on that
+job. Its place is everything after the first start: settings, saves, texture
+packs, plugins and the Tricky crossover below.
+
 Guiding rule: **the launcher never contains engine code and never ships game
 data.** It detects, configures and starts engines.
 
@@ -79,16 +84,100 @@ Each item is its own project with its own risks:
 
 - **Custom maps / Tricky courses**: install and manage the engine's plugin
   packages; needs a Tricky disc and a plugin builder.
-- **SSX Tricky audio dub**: replace the music and the announcer ("Super!",
-  trick call-outs) with the Tricky versions, built from the user's own Tricky
-  disc. Needs an engine-side audio-replacement hook or a plugin that maps
-  tracks and announcer events; the launcher only installs/selects the pack.
-  No audio files in the repo or in releases.
+- **SSX Tricky crossover**: see the section below.
 - **Board editor**: likely an engine-side feature; the launcher only manages
   packs and previews.
 - **Global highscores**: service + client, opt-in, no game data.
-- **Multiplayer**: depends on an engine with stable netcode (LAN experiment or
-  relay); the launcher provides lobby/server settings, not netcode.
+- **Multiplayer**: see "Online play" below.
+
+## SSX Tricky crossover
+
+The goal: SSX 3's mountain, riders, tricks and physics, with as much of SSX
+Tricky's character as the user's own Tricky disc can supply. Everything is
+built on the user's machine from that disc (`SLUS_203.26`); no Tricky data
+is in this repo, in a release or in a plugin repository.
+
+Who does what: converting and loading Tricky content is engine and plugin
+work (`ssx3-decomp`, `npiriou/ssx3-decomp-more`) and goes upstream. s2X3
+downloads the plugin code, runs its importer, shows progress and switches
+each part on and off.
+
+| Step | Part | State (2026-12-13) |
+| --- | --- | --- |
+| T1 | **Courses** | Works: 19 events as "Peak Tricky". Open: sky dome, event pictures (local engine branch) |
+| T2 | **Music** | Not started |
+| T3 | **Voices** (announcer, trick call-outs, rider lines) | Not started |
+| T4 | **HUD** (Tricky's race and trick display) | Not started |
+| later | **Rider models** | Postponed |
+
+Order: T2 first, then T3, then T4. Each step is a separate switch in the
+Tricky tab, so a user can have the courses without the music, or the music
+on SSX 3's own peaks.
+
+### T2 - Music
+
+- Importer: read Tricky's music from the disc and write it in the form
+  SSX 3's music player loads, into the plugin's overlay.
+- Engine side: the plugin plan names "audio banks" as a future typed
+  extension point; it does not exist yet. To find out first: how SSX 3 picks
+  and mixes its tracks (the radio, the per-section mix, the fade when the
+  rider is in the air) and whether a replaced track survives that.
+- Launcher: a "Tricky music" switch; a choice between "replace SSX 3's music"
+  and "only on Peak Tricky" if the engine can tell them apart.
+- Done when: a Tricky event plays Tricky's music from start to finish with no
+  gap or wrong loop, and switching it off restores SSX 3's music.
+
+### T3 - Voices
+
+- The announcer and the trick call-outs first; rider lines only if SSX 3's
+  riders stay, since Tricky's lines belong to Tricky's cast.
+- Needs a table from SSX 3's speech events to Tricky's samples. Where Tricky
+  has no line for an event, SSX 3's stays.
+- Engine side: the same audio extension point as T2, plus the speech event
+  list. Unknown: how many of SSX 3's speech events have a Tricky counterpart.
+- Done when: a run on Peak Tricky has Tricky's announcer for start, tricks
+  and finish, and no silent event.
+
+### T4 - HUD
+
+- Tricky's race and trick display (the TRICKY meter, the trick names, the
+  boost bar) in place of SSX 3's, at least on Peak Tricky.
+- This is the largest of the three. The textures can come from the disc
+  through the texture replacement s2X3 already manages; the layout and the
+  meter's behaviour are code, so it needs hooks in the HUD functions or a
+  native HUD extension point.
+- First step: a note in `docs/upstream/` on which HUD functions are ported
+  and hookable, before promising anything.
+- Done when: a race on Peak Tricky shows Tricky's meter and it fills and
+  empties by SSX 3's rules.
+
+### Later - Rider models
+
+Tricky's riders as playable characters. Postponed: a model needs a converter
+and, above all, a mapping onto SSX 3's skeleton, or no animation and no trick
+fits; then character select, outfits and voices. Not before T2 to T4 are in
+use.
+
+## Online play
+
+Not a launcher feature yet. The state upstream (issue #196, 2026-12-11):
+
+- The PS2 game's online layer is ported. A setting `SSX3_ONLINE=<host:port>`
+  that points the game at a lobby is a prototype and not in the main branch.
+- `brad-richardson/ssx3-decomp-server` has a lobby (matchmaking, rooms,
+  chat, challenges) and a UDP relay; experimental, no releases, no public
+  server. Two machines have finished a race over a LAN with equal results.
+- Open upstream: online races run at about 0.85x speed; lockstep or another
+  model; cross-play with PCSX2; cheating.
+
+For s2X3, once the client side is merged upstream:
+
+- A server field in the settings (from the adapter's schema, like every
+  other option) and a "Play online" start variant.
+- Optional: start a local lobby server for a LAN game, as a job like the
+  other tools.
+- Plugin courses online need both players to have the same plugin data;
+  nothing is planned for that upstream.
 
 ## Working with the engine
 
