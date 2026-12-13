@@ -178,9 +178,9 @@ The renderer is `wgpu`; it uses **DirectX 12 on Windows** or **Vulkan 1.1+ on Li
 
 Alpha installers for Windows and Linux are in
 [Releases](https://github.com/bitm4ncer/s2x3/releases/latest). The current
-release is **v0.0.1** (2026-11-25); texture packs, memory card profiles, the
-Tricky tab and the engine update button came later and are only in a build
-from source.
+release is **v0.1.0** (2026-12-13). The installers are not code-signed, so
+Windows may show a SmartScreen warning, and the Windows build has seen far
+less testing than the Linux one.
 
 ## Build from source
 
