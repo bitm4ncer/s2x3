@@ -85,8 +85,23 @@ Each item is its own project with its own risks:
 - **Custom maps / Tricky courses**: install and manage the engine's plugin
   packages; needs a Tricky disc and a plugin builder.
 - **SSX Tricky crossover**: see the section below.
-- **Board editor**: likely an engine-side feature; the launcher only manages
-  packs and previews.
+- **Board editor**: works `[local]`. The BOARDS tab designs both faces of a
+  board (pictures, stickers, text in six bundled OFL fonts, solid or gradient
+  background, a stock board to start from) in five shapes (standard,
+  skateboard, surfboard, cardboard, snowskate) with a binding colour and a 3D
+  view, and puts the boards into the game through the `custom-boards` plugin
+  (`s2x3-pack`): new boards in Equip Gear for the chosen riders, owned and
+  equippable, kept on the memory card. Follow-ups: higher-resolution boards
+  through a texture pack (the game draws board textures at 128 × 128).
+- **Launcher layout**: done `[local]`. Five main tabs (Setup, Settings,
+  Tricky, Saves, Boards), a Minimal/Advanced switch, help behind info buttons, the
+  board editable flat or on the 3D board.
+- **Quick race** (planned, UI first): a front end in the launcher in the
+  spirit of SSX Tricky's menus: pick a course (SSX 3 and Tricky, with
+  pictures, figures and records), then a rider, and start straight into the
+  race through the engine's event boot (`SSX3_EVENT`, `SSX3_RIDER`). Single
+  races only, no career progress; the game's own menus stay for the career.
+  Next step: design the screens (flow, controller use, look) before any code.
 - **Global highscores**: service + client, opt-in, no game data.
 - **Multiplayer**: see "Online play" below.
 
@@ -102,30 +117,38 @@ work (`ssx3-decomp`, `npiriou/ssx3-decomp-more`) and goes upstream. s2X3
 downloads the plugin code, runs its importer, shows progress and switches
 each part on and off.
 
-| Step | Part | State (2026-12-13) |
+| Step | Part | State (2026-12-15) |
 | --- | --- | --- |
-| T1 | **Courses** | Works: 19 events as "Peak Tricky". Open: sky dome, event pictures (local engine branch) |
-| T2 | **Music** | Not started |
+| T1 | **Courses** | Works: 19 events as "Peak Tricky". Sky fix merged in the plugin (npiriou #3), career fixes merged upstream (#209). Event and loading pictures: `[local]` (engine and plugin branches) |
+| T2 | **Music** | Works `[local]` (`tricky-music`): Tricky's songs on its courses, with their intensity changes; optionally on every peak; in the in-game radio without buying. Switch in the Tricky tab |
 | T3 | **Voices** (announcer, trick call-outs, rider lines) | Not started |
-| T4 | **HUD** (Tricky's race and trick display) | Not started |
-| later | **Rider models** | Postponed |
+| T4 | **HUD** (Tricky's race and trick display) | Works `[local]` (`tricky-hud`): meter, TRICKY letters, trick pill, layout, Tricky's font in HUD and menus; three part switches in the Tricky tab |
+| T5 | **Course records** | Works `[local]` (`tricky-records`): SSX 3 and Tricky courses, with rider and medal; "records" section beside the save cards |
+| T6 | **Loading screen and course intro** | Course figures on the loading screen: done `[local]`. Course intro: postponed |
 
-Order: T2 first, then T3, then T4. Each step is a separate switch in the
-Tricky tab, so a user can have the courses without the music, or the music
-on SSX 3's own peaks.
+`[local]`: built and tested on this machine, in the local `tricky-pack` plugins
+or a local engine branch; not published or merged.
+
+Each step is a separate switch in the Tricky tab, so a user can have the
+courses without the music, or the music on SSX 3's own peaks. Next: T3.
 
 ### T2 - Music
 
-- Importer: read Tricky's music from the disc and write it in the form
-  SSX 3's music player loads, into the plugin's overlay.
-- Engine side: the plugin plan names "audio banks" as a future typed
-  extension point; it does not exist yet. To find out first: how SSX 3 picks
-  and mixes its tracks (the radio, the per-section mix, the fade when the
-  rider is in the air) and whether a replaced track survives that.
-- Launcher: a "Tricky music" switch; a choice between "replace SSX 3's music"
-  and "only on Peak Tricky" if the engine can tell them apart.
-- Done when: a Tricky event plays Tricky's music from start to finish with no
-  gap or wrong loop, and switching it off restores SSX 3's music.
+Works `[local]`: the `tricky-music` plugin in the local `tricky-pack`.
+
+- Importer: reads both discs and adds Tricky's 19 course songs to SSX 3's
+  second music archive and song list, with a table of which song belongs to
+  which course. Tricky's control files (EA Pathfinder 3.1) are rewritten in
+  SSX 3's version 4.
+- Code: one hook on the music player. On a Tricky course the playlist's turn
+  goes to that course's songs, and they change intensity as in Tricky (the
+  melody that comes in with the meter).
+- The songs are in the in-game radio with Tricky's artists and "SSX Tricky"
+  as album, unlocked without buying, and can be ticked for the playlist like
+  SSX 3's own.
+- Launcher: a Music card in the Tricky tab with an on/off switch and a choice
+  between "only on Tricky courses" and "on every peak".
+- Open: not published; tested by the owner on a few courses, not on all.
 
 ### T3 - Voices
 
@@ -140,23 +163,73 @@ on SSX 3's own peaks.
 
 ### T4 - HUD
 
-- Tricky's race and trick display (the TRICKY meter, the trick names, the
-  boost bar) in place of SSX 3's, at least on Peak Tricky.
-- This is the largest of the three. The textures can come from the disc
-  through the texture replacement s2X3 already manages; the layout and the
-  meter's behaviour are code, so it needs hooks in the HUD functions or a
-  native HUD extension point.
-- First step: a note in `docs/upstream/` on which HUD functions are ported
-  and hookable, before promising anything.
-- Done when: a race on Peak Tricky shows Tricky's meter and it fills and
-  empties by SSX 3's rules.
+Works `[local]`: the `tricky-hud` plugin in the local `tricky-pack`.
 
-### Later - Rider models
+- Meter: Tricky's pole of discs, the ball and the TRICKY letters in place of
+  SSX 3's spring meter. SSX 3's nine Uber steps are shown with Tricky's six
+  letters: the T yellow, orange, red for the first three, then one red letter
+  a trick, the whole word blinking at Super Uber.
+- Trick points on Tricky's yellow pill, coloured by what the trick is worth.
+- Layout: speed in one line with the race time below it, the place in
+  Tricky's yellow digits.
+- Font: Tricky's slanted font in the HUD and in all menus, and the HUD's
+  lettering ("GO!", "FINISH!", "TIME'S UP", ...) redrawn in it.
+- Launcher: a HUD card in the Tricky tab with switches for meter, layout and
+  font; with all three off the plugin is not loaded.
+- Open: the points that rise from a landed trick, the size of the points on
+  the pill, the progress pole, the two-player HUD; boost and Uber earned in
+  play are seen by the owner, not in scripted runs.
 
-Tricky's riders as playable characters. Postponed: a model needs a converter
-and, above all, a mapping onto SSX 3's skeleton, or no animation and no trick
-fits; then character select, outfits and voices. Not before T2 to T4 are in
-use.
+### T5 - Course records
+
+- The engine keeps the results of plugin events off the memory card (they
+  would land in the template event's record table), so nothing remembers a
+  run on a Tricky course.
+- A code-only engine plugin (`tricky-records`, in the local `tricky-pack`)
+  reads time, score and place when a player finishes a plugin event and
+  writes them to a file beside the memory card in use. The card itself is
+  not touched.
+- It keeps SSX 3's own events the same way (`ssx3/<course>:<event>`): the
+  game's records are on the memory card, but nothing outside the game reads
+  them there. Only runs finished with the plugin loaded are listed.
+- One line per event and rider: the record of a course is its best line,
+  with the rider who set it. The medal is the best place reached (1 to 3).
+- s2X3 loads the plugin whenever it is there, shows the records in a
+  "records" section under the save cards (filter SSX 3 / Tricky, a search
+  from seven courses, a course opens to its riders, medals counted), and
+  takes the file along when a profile is renamed, duplicated, backed up,
+  restored or exported. `[local]`: the plugin is not published; without it
+  the section does not appear.
+- Not yet: records in a card shared as a pasted hash, anything shown in the
+  game itself, progression (unlocks), both players of a two-player race
+  (both results go to player 1's rider), events started from the menu or the
+  career seen in a scripted run.
+
+### T6 - Loading screen and course intro
+
+- Done `[local]`: the loading screen shows Tricky's own difficulty, vertical
+  drop and course length for a Tricky course instead of the template's
+  (`docs/upstream/2026-12-15-plugin-course-figures.md`).
+- Postponed: Tricky's course intro before a race (the camera flying over the
+  course while the announcer introduces it). It is not a video: Tricky builds
+  it in the game from two parts.
+  - Camera: one file per course (`DATA/CAMERA/*.CML`) with a small director
+    system: scenes (`GariFlyThru` = `GariFly01`, `GariFly02`), paths, camera
+    regions and shots named Location, Moment, Transition, Staging. The format
+    is not documented anywhere found; the coordinates are not plain floats.
+  - Announcer: `DATA/AUDIO/SPEECH.BIG`, folder `narr`, banks sorted by the
+    same shots (`Location_01`, `Location_Moments_01`,
+    `Transition_Location_01`, `Staging_Area_01`) plus `headers.big`;
+    `DATA/CONFIG/NASCRIPT.INF` maps each course to its lines by number.
+    Sample format not decoded yet.
+  - `DATA/VIDEO/TRACKS.MPC` is a making-of documentary, not the intros.
+- What it would take: reading the camera format (likely by analysing how
+  Tricky's executable loads it), converting its paths with the same transform
+  as the courses, an engine hook that drives the camera before the race and
+  holds SSX 3's start sequence, and the announcer lines. Several days, with an
+  open outcome on the camera format.
+- A smaller first step if picked up: the announcer's course line alone, played
+  over SSX 3's own event panel at the start of a Tricky race (part of T3).
 
 ## Online play
 

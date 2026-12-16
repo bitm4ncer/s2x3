@@ -96,7 +96,7 @@ engine's own config file and merged with changes made in the in-game overlay
 | Tab | Options |
 | --- | --- |
 | **Display** | Game rate (60 to 240 Hz), menu aspect (fill, stock 4:3, dynamic), race HUD (fill, 16:9, stock), fullscreen, skip intro movies, host clock |
-| **Graphics** | Presets (Original, Enhanced, Performance), internal resolution, render size, render resolution, field of view, anisotropic filtering, texture sharpness, anti-aliasing (FXAA), ambient occlusion (fast, full), bloom (original, modern, off), real-time lighting, snow sparkle |
+| **Graphics** | Presets (Original, Enhanced, Performance), internal resolution, render size, render resolution, field of view, anisotropic filtering, texture sharpness, anti-aliasing (FXAA), ambient occlusion (fast, full), bloom (original, modern, off), snow sparkle |
 | **Controls** | Button prompts (PlayStation 2 or Xbox), second controller, trick spin controls (cross pad, left stick or right stick) |
 | **Textures** | Texture packs, Xbox button patch, HD upscale (work in progress, see below) |
 | **Tricky** | SSX Tricky courses as a plugin (see below) |
@@ -271,6 +271,7 @@ in [docs/upstream/](docs/upstream/).
 - In-app launcher updates (today: a note when a newer release exists)
 - A content security policy for the web view, single-instance and window-state handling
 - Tricky audio dub from the user's own disc
+- Quick race: pick a course and a rider in the launcher and start straight into the race
 - Web companion, no game code hosted
 - LAN and online multiplayer, later
 

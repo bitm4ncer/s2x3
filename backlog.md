@@ -109,9 +109,6 @@ Hintergrund: `docs/handoff/2026-11-27-textures.md`.
 - [ ] **Tricky-Musik.** `tricky_audio.py` tauscht bereits Object-Sound-Bänke
       pro Kurs; Musik ist derselbe Weg über andere Bänke. Bleibt lokal
       (BYO-Disc).
-- [ ] **Tricky-Fahrer in SSX 3.** Nur Modelle, SSX-3-Animationen: eigenes
-      Projekt (Skelett-Mapping, Gewichte, Proportionen). Zwischenstufe:
-      Textur-Skins auf den SSX-3-Fahrern.
 - [ ] **Plugin-Download pinnt Upstream ohne die Launcher-Fixes.** Der Tab klont
       `npiriou/ssx3-decomp-more`; die Logo-/Sky-Fixes liegen derzeit nur im
       lokalen Fork-Branch `s2x3/ui-palette` und in `sdump/plugins/tricky`.
