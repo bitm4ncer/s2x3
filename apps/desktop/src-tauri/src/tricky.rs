@@ -38,6 +38,32 @@ pub struct TrickyDto {
     pub custom_built: bool,
     pub peak: String,
     pub events: usize,
+    /// The `tricky-music` plugin is in the engine's plugin folder.
+    pub music_installed: bool,
+    /// Its songs have been made from the discs.
+    pub music_prepared: bool,
+    /// Where Tricky's songs play: `courses`, `mix` or `all`.
+    pub music: String,
+    /// Tricky's songs play at all.
+    pub music_on: bool,
+    /// The `tricky-hud` plugin is in the engine's plugin folder.
+    pub hud_installed: bool,
+    /// Its pictures have been made from the discs.
+    pub hud_prepared: bool,
+    /// Tricky's HUD is used.
+    pub hud: bool,
+    /// Which of its parts.
+    pub hud_parts: s2x3_core::HudParts,
+    /// The `fresh-menu` plugin is in the engine's plugin folder.
+    pub menu_installed: bool,
+    /// Its layout files have been made from the SSX 3 disc.
+    pub menu_prepared: bool,
+    /// The fresher menu colours and their parts.
+    pub menu: s2x3_core::MenuSettings,
+    /// The menus' redrawn pictures are built (a texture pack).
+    pub menu_graphics_built: bool,
+    /// The player's own logo picture is in the textures folder.
+    pub menu_logo: bool,
     pub busy: bool,
     /// How far a running course import or front end build is; `None` while
     /// a job has not reported countable steps.
@@ -58,17 +84,10 @@ fn plugin_dir(config: &Config) -> PathBuf {
 
 /// The engine's per-user cache folder (`%LOCALAPPDATA%\SSX3` and friends).
 fn cache_root() -> Option<PathBuf> {
-    #[cfg(target_os = "windows")]
-    return std::env::var_os("LOCALAPPDATA").map(|d| PathBuf::from(d).join("SSX3"));
-    #[cfg(target_os = "macos")]
-    return std::env::var_os("HOME").map(|d| PathBuf::from(d).join("Library/Caches/SSX3"));
-    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
-    return std::env::var_os("XDG_CACHE_HOME")
-        .map(|d| PathBuf::from(d).join("ssx3"))
-        .or_else(|| std::env::var_os("HOME").map(|d| PathBuf::from(d).join(".cache/ssx3")));
+    s2x3_engines::engine_cache_root()
 }
 
-fn engine_binary(config: &Config) -> PathBuf {
+pub(crate) fn engine_binary(config: &Config) -> PathBuf {
     s2x3_core::textures::engine_binary(config)
 }
 
@@ -186,6 +205,23 @@ pub fn state(config: &Config) -> TrickyState {
             enabled: config.tricky.enabled,
             prepared,
             custom_built: custom_binary(config).exists(),
+            music_installed: plugin_installed(config, s2x3_engines::MUSIC_PLUGIN),
+            music_prepared: plugin_prepared(s2x3_engines::MUSIC_PLUGIN),
+            music: config.tricky.music.id().to_string(),
+            music_on: config.tricky.music_on,
+            hud_installed: plugin_installed(config, s2x3_engines::HUD_PLUGIN),
+            hud_prepared: plugin_prepared(s2x3_engines::HUD_PLUGIN),
+            hud: config.tricky.hud,
+            hud_parts: config.tricky.hud_parts,
+            menu_installed: plugin_installed(config, s2x3_engines::MENU_PLUGIN),
+            menu_prepared: plugin_prepared(s2x3_engines::MENU_PLUGIN),
+            menu: config.tricky.menu,
+            menu_graphics_built: s2x3_core::textures::menu_pack_built(config),
+            menu_logo: config
+                .paths
+                .textures
+                .join(s2x3_core::textures::MENU_LOGO)
+                .is_file(),
             peak,
             events,
             busy,
@@ -197,7 +233,7 @@ pub fn state(config: &Config) -> TrickyState {
 
 // ------------------------------------------------------------------- jobs
 
-fn job_running() -> bool {
+pub(crate) fn job_running() -> bool {
     s2x3_core::proc::running(JOB)
 }
 
@@ -207,10 +243,23 @@ fn spawn_job(
     args: &[&str],
     env: &[(&str, String)],
 ) -> Result<u32, String> {
+    spawn_logged(config, program, args, env, "tricky.log")
+}
+
+/// Run an engine plugin job (import or build) with its output in `log_name`
+/// beside the saves. One at a time: the jobs share the engine's plugin
+/// folders and its build.
+pub(crate) fn spawn_logged(
+    config: &Config,
+    program: &Path,
+    args: &[&str],
+    env: &[(&str, String)],
+    log_name: &str,
+) -> Result<u32, String> {
     if job_running() {
-        return Err("a Tricky job is already running".into());
+        return Err("another plugin import or build is running; wait for it to finish".into());
     }
-    let log = config.paths.saves.join("tricky.log");
+    let log = config.paths.saves.join(log_name);
     if let Some(dir) = log.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
@@ -293,11 +342,15 @@ pub fn install(config: &Config) -> Result<(), String> {
     Ok(())
 }
 
-pub fn prepare(config: &Config) -> Result<u32, String> {
-    if config.tricky.iso.as_os_str().is_empty() {
+/// Make a plugin's content from the discs: `tricky` (the courses) or the
+/// music plugin. The engine's importer does the work; this starts it.
+pub fn prepare(config: &Config, plugin: &str) -> Result<u32, String> {
+    // The menu plugin is made from the SSX 3 disc alone.
+    let needs_tricky = plugin != s2x3_engines::MENU_PLUGIN;
+    if needs_tricky && config.tricky.iso.as_os_str().is_empty() {
         return Err("choose the SSX Tricky disc image first".into());
     }
-    if let Some(note) = incomplete_note(&config.tricky.iso) {
+    if let Some(note) = incomplete_note(&config.tricky.iso).filter(|_| needs_tricky) {
         return Err(format!(
             "{note}; wait for the copy to finish, then prepare again"
         ));
@@ -312,7 +365,7 @@ pub fn prepare(config: &Config) -> Result<u32, String> {
     spawn_job(
         config,
         &bin,
-        &["plugins", "prepare", "tricky"],
+        &["plugins", "prepare", plugin],
         &[
             ("SSX3_DISC_DIR", disc_dir.display().to_string()),
             ("SSX3_PLUGIN_DISC", config.tricky.iso.display().to_string()),
@@ -382,8 +435,112 @@ pub fn tricky_install() -> Result<TrickyState, String> {
 #[tauri::command(async)]
 pub fn tricky_prepare() -> Result<TrickyState, String> {
     let (config, _) = crate::load().map_err(|e| format!("{e:#}"))?;
-    prepare(&config)?;
+    prepare(&config, "tricky")?;
     Ok(state(&config))
+}
+
+#[tauri::command(async)]
+pub fn tricky_music_prepare() -> Result<TrickyState, String> {
+    let (config, _) = crate::load().map_err(|e| format!("{e:#}"))?;
+    prepare(&config, s2x3_engines::MUSIC_PLUGIN)?;
+    Ok(state(&config))
+}
+
+#[tauri::command(async)]
+pub fn tricky_set_music_on(enabled: bool) -> Result<TrickyState, String> {
+    let config = Config::update(|c| {
+        c.tricky.music_on = enabled;
+        Ok(c.clone())
+    })
+    .map_err(err)?;
+    Ok(state(&config))
+}
+
+#[tauri::command(async)]
+pub fn tricky_hud_prepare() -> Result<TrickyState, String> {
+    let (config, _) = crate::load().map_err(|e| format!("{e:#}"))?;
+    prepare(&config, s2x3_engines::HUD_PLUGIN)?;
+    Ok(state(&config))
+}
+
+#[tauri::command(async)]
+pub fn tricky_menu_prepare() -> Result<TrickyState, String> {
+    let (config, _) = crate::load().map_err(|e| format!("{e:#}"))?;
+    prepare(&config, s2x3_engines::MENU_PLUGIN)?;
+    Ok(state(&config))
+}
+
+/// Redraw the menus' pictures from the texture dump with the plugin's tool
+/// and switch the pack to what the menu switches say.
+#[tauri::command(async)]
+pub fn tricky_menu_graphics() -> Result<TrickyState, String> {
+    let (config, _) = crate::load().map_err(|e| format!("{e:#}"))?;
+    let tool = s2x3_engines::tricky_plugin_dir(&config.engine.root, s2x3_engines::MENU_PLUGIN)
+        .join("tools")
+        .join("graphics.py");
+    s2x3_core::textures::run_menu_graphics(&config, &tool).map_err(err)?;
+    let config = Config::update(|c| {
+        // Rebuilt: merge again even when the switch did not change.
+        c.textures.enabled.remove(s2x3_core::textures::MENU_PACK);
+        s2x3_core::textures::sync_menu_pack(c)?;
+        Ok(c.clone())
+    })
+    .map_err(err)?;
+    Ok(state(&config))
+}
+
+/// Switch the fresher menu colours (`part` "enabled") or one of their
+/// parts (`colours`, `panels`, `selection`, `rows`, `graphics`).
+#[tauri::command(async)]
+pub fn tricky_set_menu(part: String, enabled: bool) -> Result<TrickyState, String> {
+    let config = Config::update(|c| {
+        let menu = &mut c.tricky.menu;
+        match part.as_str() {
+            "enabled" => menu.enabled = enabled,
+            "colours" => menu.colours = enabled,
+            "panels" => menu.panels = enabled,
+            "selection" => menu.selection = enabled,
+            "rows" => menu.rows = enabled,
+            "graphics" => menu.graphics = enabled,
+            other => anyhow::bail!("unknown menu setting {other:?}"),
+        }
+        s2x3_core::textures::sync_menu_pack(c)?;
+        Ok(c.clone())
+    })
+    .map_err(err)?;
+    Ok(state(&config))
+}
+
+/// Switch Tricky's HUD (`part` "enabled") or one of its parts (`meter`,
+/// `layout`, `font`).
+#[tauri::command(async)]
+pub fn tricky_set_hud(part: String, enabled: bool) -> Result<TrickyState, String> {
+    let config = Config::update(|c| {
+        match part.as_str() {
+            "enabled" => c.tricky.hud = enabled,
+            "meter" => c.tricky.hud_parts.meter = enabled,
+            "layout" => c.tricky.hud_parts.layout = enabled,
+            "font" => c.tricky.hud_parts.font = enabled,
+            other => anyhow::bail!("unknown HUD setting {other:?}"),
+        }
+        Ok(c.clone())
+    })
+    .map_err(err)?;
+    Ok(state(&config))
+}
+
+/// One of the optional Tricky plugins is in the engine's plugin folder.
+pub(crate) fn plugin_installed(config: &Config, id: &str) -> bool {
+    s2x3_engines::tricky_plugin_dir(&config.engine.root, id)
+        .join("plugin.toml")
+        .is_file()
+}
+
+/// Its importer has run: the engine's cache holds its `ready` mark.
+pub(crate) fn plugin_prepared(id: &str) -> bool {
+    cache_root()
+        .map(|c| c.join("plugins").join(id).join("ready").is_file())
+        .unwrap_or(false)
 }
 
 #[tauri::command(async)]
@@ -397,6 +554,18 @@ pub fn tricky_build() -> Result<TrickyState, String> {
 pub fn tricky_set_enabled(enabled: bool) -> Result<TrickyState, String> {
     let config = Config::update(|c| {
         c.tricky.enabled = enabled;
+        Ok(c.clone())
+    })
+    .map_err(err)?;
+    Ok(state(&config))
+}
+
+#[tauri::command(async)]
+pub fn tricky_set_music(mode: String) -> Result<TrickyState, String> {
+    let music = s2x3_core::TrickyMusic::from_id(&mode)
+        .ok_or_else(|| format!("unknown music mode `{mode}`"))?;
+    let config = Config::update(|c| {
+        c.tricky.music = music;
         Ok(c.clone())
     })
     .map_err(err)?;

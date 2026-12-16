@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod card;
 pub mod proc;
+pub mod records;
 pub mod textures;
 
 pub const CONFIG_ENV: &str = "S2X3_CONFIG";
@@ -78,6 +79,19 @@ pub struct SettingsField {
     /// Display names for a `Choice`, parallel to its values. Empty: show
     /// the values themselves (`""` as "Auto").
     pub choice_labels: &'static [&'static str],
+    /// A section within the group (`picture`, `light`, `effects`; `""`:
+    /// none). Front ends list a group's fields under their sections.
+    pub section: &'static str,
+    /// The key of a `Bool` field this one only works with (`""`: none).
+    /// Front ends show it as part of that field and grey it out while
+    /// that field is off.
+    pub requires: &'static str,
+    /// The engine marks the feature experimental (or it needs an engine
+    /// change that is not merged): front ends flag it.
+    pub experimental: bool,
+    /// Shown in the launcher's Minimal mode (the quick-start settings);
+    /// the others only in Advanced.
+    pub basic: bool,
 }
 
 impl SettingsField {
@@ -280,6 +294,160 @@ pub struct TrickySettings {
     /// Boot serial read when the image was picked (`SLUS_203.26`).
     #[serde(default)]
     pub serial: String,
+    /// Where SSX Tricky's songs play (the `tricky-music` plugin).
+    #[serde(default)]
+    pub music: TrickyMusic,
+    /// Play SSX Tricky's songs at all. Absent = on, as before the switch
+    /// existed; off keeps the chosen place for when it is turned on again.
+    #[serde(default = "default_true")]
+    pub music_on: bool,
+    /// Draw SSX Tricky's boost bar in place of the game's meter (the
+    /// `tricky-hud` plugin). Off unless chosen: it is work in progress.
+    #[serde(default)]
+    pub hud: bool,
+    /// Which parts of Tricky's HUD are taken when it is on.
+    #[serde(default)]
+    pub hud_parts: HudParts,
+    /// SSX 3's menus in fresher colours (the `fresh-menu` plugin).
+    #[serde(default)]
+    pub menu: MenuSettings,
+    /// The boards made in the board editor (the `custom-boards` plugin).
+    /// Absent = on: boards the player applied should be in the game.
+    #[serde(default = "default_true")]
+    pub boards: bool,
+}
+
+/// The parts of the `tricky-hud` plugin, each on its own switch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HudParts {
+    /// Tricky's boost meter, TRICKY letters, ball and trick points pill.
+    #[serde(default = "default_true")]
+    pub meter: bool,
+    /// The speed in one line with the time below it; with the font, the
+    /// place in Tricky's yellow.
+    #[serde(default = "default_true")]
+    pub layout: bool,
+    /// Tricky's font in the HUD and the menus.
+    #[serde(default = "default_true")]
+    pub font: bool,
+}
+
+impl Default for HudParts {
+    fn default() -> Self {
+        Self {
+            meter: true,
+            layout: true,
+            font: true,
+        }
+    }
+}
+
+impl HudParts {
+    /// The plugin's name for the chosen parts (a letter each: `mlf`),
+    /// `None` when none is chosen.
+    pub fn letters(&self) -> Option<String> {
+        let name: String = [(self.meter, 'm'), (self.layout, 'l'), (self.font, 'f')]
+            .iter()
+            .filter(|(on, _)| *on)
+            .map(|(_, letter)| *letter)
+            .collect();
+        (!name.is_empty()).then_some(name)
+    }
+}
+
+/// What the `fresh-menu` plugin changes, each part on its own switch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MenuSettings {
+    /// The plugin is used at all. Off unless chosen.
+    #[serde(default)]
+    pub enabled: bool,
+    /// Colours more saturated and a little brighter.
+    #[serde(default = "default_true")]
+    pub colours: bool,
+    /// The dark see-through panels behind text lighter.
+    #[serde(default = "default_true")]
+    pub panels: bool,
+    /// The selected row a clear orange in place of its brown.
+    #[serde(default = "default_true")]
+    pub selection: bool,
+    /// White menu text white on screen (the game draws it light grey).
+    #[serde(default = "default_true")]
+    pub rows: bool,
+    /// The menus' pictures redrawn larger (a texture pack, see
+    /// `textures::MENU_PACK`).
+    #[serde(default = "default_true")]
+    pub graphics: bool,
+}
+
+impl Default for MenuSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            colours: true,
+            panels: true,
+            selection: true,
+            rows: true,
+            graphics: true,
+        }
+    }
+}
+
+impl MenuSettings {
+    /// The plugin's name of the layout files for the chosen parts (a
+    /// letter each: `cpsr`), `None` when none is chosen.
+    pub fn variant(&self) -> Option<String> {
+        let name: String = [
+            (self.colours, 'c'),
+            (self.panels, 'p'),
+            (self.selection, 's'),
+            (self.rows, 'r'),
+        ]
+        .iter()
+        .filter(|(on, _)| *on)
+        .map(|(_, letter)| *letter)
+        .collect();
+        (!name.is_empty()).then_some(name)
+    }
+
+    /// Something is switched on.
+    pub fn any(&self) -> bool {
+        self.enabled && self.variant().is_some()
+    }
+}
+
+/// Where the `tricky-music` plugin plays SSX Tricky's songs.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TrickyMusic {
+    /// On the Tricky courses only.
+    #[default]
+    Courses,
+    /// On every event, sharing the turns with SSX 3's own songs.
+    Mix,
+    /// On every event, in place of SSX 3's songs.
+    All,
+}
+
+impl TrickyMusic {
+    pub const ALL: [TrickyMusic; 3] = [Self::Courses, Self::Mix, Self::All];
+
+    /// The config's and the UI's word for it.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Courses => "courses",
+            Self::Mix => "mix",
+            Self::All => "all",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|m| m.id() == id)
+    }
+
+    /// The plugin's `SSX3_TRICKY_MUSIC`; `None` leaves it to the courses.
+    pub fn plugin_value(self) -> Option<&'static str> {
+        (self != Self::Courses).then(|| self.id())
+    }
 }
 
 fn default_true() -> bool {
@@ -292,6 +460,12 @@ impl Default for TrickySettings {
             enabled: true,
             iso: PathBuf::new(),
             serial: String::new(),
+            music: TrickyMusic::Courses,
+            music_on: true,
+            hud: false,
+            hud_parts: HudParts::default(),
+            menu: MenuSettings::default(),
+            boards: true,
         }
     }
 }
@@ -329,6 +503,10 @@ pub struct TexturesSettings {
     /// prompts, which resets this).
     #[serde(default)]
     pub generated_xbox: bool,
+    /// [`textures::retire_xbox_import`] ran: an old import of only the
+    /// Xbox atlases was switched off once.
+    #[serde(default)]
+    pub xbox_import_retired: bool,
 }
 
 /// Launcher UI preferences.
@@ -337,16 +515,36 @@ pub struct Ui {
     /// Which button prompts to show and inject: "xbox" or "ps2".
     #[serde(default = "default_buttons")]
     pub buttons: String,
+    /// How much the launcher shows: "minimal" (the quick-start settings)
+    /// or "advanced" (everything).
+    #[serde(default = "default_mode")]
+    pub mode: String,
 }
 
 fn default_buttons() -> String {
     "xbox".into()
 }
 
+fn default_mode() -> String {
+    "minimal".into()
+}
+
+impl Ui {
+    /// Switch between "minimal" and "advanced"; anything else is refused.
+    pub fn set_mode(&mut self, mode: &str) -> Result<()> {
+        if !["minimal", "advanced"].contains(&mode) {
+            anyhow::bail!("unknown launcher mode \"{mode}\" (minimal or advanced)");
+        }
+        self.mode = mode.to_string();
+        Ok(())
+    }
+}
+
 impl Default for Ui {
     fn default() -> Self {
         Self {
             buttons: default_buttons(),
+            mode: default_mode(),
         }
     }
 }
@@ -620,6 +818,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn ui_mode_defaults_to_minimal() {
+        let ui: Ui = toml::from_str("buttons = \"xbox\"").unwrap();
+        assert_eq!(ui.mode, "minimal");
+        assert_eq!(Ui::default().mode, "minimal");
+    }
+
+    #[test]
+    fn ui_mode_rejects_unknown() {
+        let mut ui = Ui::default();
+        assert!(ui.set_mode("expert").is_err());
+        assert_eq!(ui.mode, "minimal");
+        ui.set_mode("advanced").unwrap();
+        assert_eq!(ui.mode, "advanced");
+    }
+
+    #[test]
     fn resolved_fills_texture_paths() {
         let tmp = tempfile::tempdir().unwrap();
         let cfg_path = tmp.path().join("config.toml");
@@ -681,6 +895,10 @@ mod tests {
             default: "",
             group: "",
             choice_labels: &[],
+            section: "",
+            requires: "",
+            experimental: false,
+            basic: false,
         };
         assert!(f(FieldKind::Decimal { min: 0.5, max: 2.0 }).accepts("1.2"));
         assert!(!f(FieldKind::Decimal { min: 0.5, max: 2.0 }).accepts("wide"));

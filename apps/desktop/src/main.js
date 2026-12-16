@@ -118,24 +118,25 @@ const mockState = {
     notes: [],
   },
   schema: [
-    { key: "SSX3_TICK_HZ", label: "Game rate", help: "Game updates per second. 60 is the original.", kind: "choice", group: "display", choices: ["", "120", "144", "240"], choice_labels: ["60 Hz", "120 Hz (exp.)", "144 Hz (exp.)", "240 Hz (exp.)"], default: "", min: null, max: null },
-    { key: "SSX3_MENU_ASPECT", label: "Menu aspect", help: "How the 4:3 menus use a wide window.", kind: "choice", group: "display", choices: ["", "4:3", "dynamic"], choice_labels: ["Fill (16:9)", "Stock (4:3)", "Dynamic"], default: "", min: null, max: null },
-    { key: "SSX3_FULLSCREEN", label: "Fullscreen", help: "Start borderless (F11 toggles).", kind: "bool", group: "display", default: "0", choices: [], choice_labels: [], min: null, max: null },
-    { key: "SSX3_SKIP_MOVIES", label: "Skip intro movies", help: "Skip the EA, THX and intro movies.", kind: "bool", group: "display", default: "0", choices: [], choice_labels: [], min: null, max: null },
-    { key: "SSX3_RENDER_SCALE", label: "Internal resolution", help: "N times the game's resolution (1-8).", kind: "int", group: "graphics", min: 1, max: 8, default: "1", choices: [], choice_labels: [] },
-    { key: "SSX3_RENDER_SIZE", label: "Render size", help: "Fixed output size, e.g. 2560x1080. Empty: follow the window.", kind: "size", group: "graphics", default: "", choices: [], choice_labels: [], min: null, max: null },
-    { key: "SSX3_FOV", label: "Field of view", help: "Relative to the game's FOV (1.2 = 20% wider).", kind: "decimal", group: "graphics", default: "", choices: [], choice_labels: [], min: 0.5, max: 2 },
-    { key: "SSX3_AA", label: "Anti-aliasing", help: "Smooths edges in the modern renderer.", kind: "choice", group: "graphics", choices: ["", "fxaa"], choice_labels: ["Off", "FXAA"], default: "", min: null, max: null },
-    { key: "SSX3_AO", label: "Ambient occlusion", help: "Soft contact shadows.", kind: "choice", group: "graphics", choices: ["", "fast", "1"], choice_labels: ["Off", "Fast", "Full"], default: "", min: null, max: null },
-    { key: "SSX3_SNOW", label: "Snow sparkle", help: "The glitter on the snow surface.", kind: "bool", group: "graphics", default: "0", choices: [], choice_labels: [], min: null, max: null },
-    { key: "SSX3_STICK_TRICKS", label: "Trick Spin Controls", help: "Cross Pad is the original scheme. Left Stick or Right Stick also presses the d-pad.", kind: "choice", group: "controls", choices: ["", "left", "right"], choice_labels: ["Cross Pad (default)", "Left Stick", "Right Stick"], default: "", min: null, max: null },
-    { key: "SSX3_PAD2", label: "Second controller", help: "Plug in pad 2 for Multi Play.", kind: "bool", group: "controls", default: "0", choices: [], choice_labels: [], min: null, max: null },
-    { key: "SSX3_RENDER", label: "Renderer", help: "Native wgpu renderer or the emulated GS.", kind: "choice", group: "advanced", choices: ["", "emu"], choice_labels: ["Native (wgpu)", "Emulated GS"], default: "", min: null, max: null },
+    { key: "SSX3_TICK_HZ", label: "Game rate", help: "Game updates per second. 60 is the original.", kind: "choice", group: "display", choices: ["", "120", "144", "240"], choice_labels: ["60 Hz", "120 Hz (exp.)", "144 Hz (exp.)", "240 Hz (exp.)"], default: "", min: null, max: null , basic: true, scope: "engine" },
+    { key: "SSX3_MENU_ASPECT", label: "Menu aspect", help: "How the 4:3 menus use a wide window.", kind: "choice", group: "display", choices: ["", "4:3", "dynamic"], choice_labels: ["Fill (16:9)", "Stock (4:3)", "Dynamic"], default: "", min: null, max: null , basic: true, scope: "engine" },
+    { key: "SSX3_FULLSCREEN", label: "Fullscreen", help: "Start borderless (F11 toggles).", kind: "bool", group: "display", default: "0", choices: [], choice_labels: [], min: null, max: null , basic: true, scope: "engine" },
+    { key: "SSX3_SKIP_MOVIES", label: "Skip intro movies", help: "Skip the EA, THX and intro movies.", kind: "bool", group: "display", default: "0", choices: [], choice_labels: [], min: null, max: null , basic: true, scope: "engine" },
+    { key: "SSX3_RENDER_SCALE", label: "Internal resolution", help: "N times the game's resolution (1-8).", kind: "int", group: "graphics", section: "picture", min: 1, max: 8, default: "1", choices: [], choice_labels: [] , basic: true, scope: "engine" },
+    { key: "SSX3_RENDER_SIZE", label: "Render size", help: "Fixed output size, e.g. 2560x1080. Empty: follow the window.", kind: "size", group: "graphics", section: "picture", default: "", choices: [], choice_labels: [], min: null, max: null , basic: false, scope: "engine" },
+    { key: "SSX3_FOV", label: "Field of view", help: "Relative to the game's FOV (1.2 = 20% wider).", kind: "decimal", group: "graphics", section: "picture", default: "", choices: [], choice_labels: [], min: 0.5, max: 2 , basic: false, scope: "engine" },
+    { key: "SSX3_AA", label: "Anti-aliasing", help: "Smooths edges in the modern renderer.", kind: "choice", group: "graphics", section: "picture", choices: ["", "fxaa"], choice_labels: ["Off", "FXAA"], default: "", min: null, max: null , basic: false, scope: "engine" },
+    { key: "SSX3_AO", label: "Ambient occlusion", help: "Soft contact shadows.", kind: "choice", group: "graphics", section: "light", choices: ["", "fast", "1"], choice_labels: ["Off", "Fast", "Full"], default: "", min: null, max: null , basic: false, scope: "engine" },
+    { key: "SSX3_SNOW", label: "Snow sparkle", help: "The glitter on the snow surface.", kind: "bool", group: "graphics", section: "effects", default: "0", choices: [], choice_labels: [], min: null, max: null , basic: false, scope: "engine" },
+    { key: "SSX3_STICK_TRICKS", label: "Trick spin controls", help: "Cross Pad is the original scheme. Left Stick or Right Stick also presses the d-pad.", kind: "choice", group: "controls", choices: ["", "left", "right"], choice_labels: ["Cross Pad (default)", "Left Stick", "Right Stick"], default: "", min: null, max: null , basic: true, scope: "engine" },
+    { key: "SSX3_PAD2", label: "Second controller", help: "Plug in pad 2 for Multi Play.", kind: "bool", group: "controls", default: "0", choices: [], choice_labels: [], min: null, max: null , basic: false, scope: "engine" },
+    { key: "SSX3_RENDER", label: "Renderer", help: "Native wgpu renderer or the emulated GS.", kind: "choice", group: "advanced", choices: ["", "emu"], choice_labels: ["Native (wgpu)", "Emulated GS"], default: "", min: null, max: null , basic: false, scope: "engine" },
+    { key: "ui.buttons", label: "Button prompts", help: "Which controller's buttons the game and launcher show.", kind: "choice", group: "controls", choices: ["xbox", "ps2"], choice_labels: ["Xbox", "PlayStation"], default: "xbox", min: null, max: null, basic: true, scope: "launcher" },
   ],
   presets: [
-    { id: "original", label: "Original", help: "The game as it was." },
-    { id: "enhanced", label: "Enhanced", help: "2x resolution, FXAA, ambient occlusion, snow sparkle." },
-    { id: "performance", label: "Performance", help: "75% render resolution, no extra effects." },
+    { id: "original", label: "Original", help: "The game as it was: 60 Hz, native resolution.", values: { SSX3_TICK_HZ: "", SSX3_RENDER_SCALE: "1", SSX3_RESOLUTION: "", SSX3_AA: "", SSX3_AO: "", SSX3_SNOW: "0" } },
+    { id: "enhanced", label: "Enhanced", help: "2x resolution, FXAA, ambient occlusion, snow sparkle.", values: { SSX3_RENDER_SCALE: "2", SSX3_RESOLUTION: "", SSX3_AA: "fxaa", SSX3_AO: "fast", SSX3_SNOW: "1" } },
+    { id: "performance", label: "Performance", help: "For weak GPUs: 75% resolution, no extra effects.", values: { SSX3_RENDER_SCALE: "1", SSX3_RESOLUTION: "75", SSX3_AA: "", SSX3_AO: "", SSX3_SNOW: "0" } },
   ],
   variants: [
     { id: "windowed", label: "Play windowed", help: "This session in a window." },
@@ -150,6 +151,7 @@ const mockState = {
     SSX3_AA: "fxaa",
   },
   buttons: "xbox",
+  ui_mode: new URLSearchParams(location.search).get("mode") || "minimal",
   texreplace: "/home/player/Games/SSX3-ps2/texreplace",
   texreplace_present: true,
   log_path: "…/saves/launcher.log",
@@ -187,6 +189,7 @@ const mockPacks = [
     enabled: true,
     error: null,
     conflicts: 0,
+    managed: true,
     previews: [],
   },
   {
@@ -199,6 +202,7 @@ const mockPacks = [
     enabled: false,
     error: null,
     conflicts: 0,
+    managed: false,
     previews: [],
   },
 ];
@@ -228,6 +232,16 @@ const mockCards = [
       { name: "BASLUS-20772-SET0001", files: 3, bytes: 74420 },
     ],
     data_bytes: 74420,
+    records: [
+      { event: "ssx3/ARA1:0", game: "ssx3", kind: "race", name: "Snow Jam", discipline: "Race", time_ms: 171250, time: "2:51.25", rider: "Mac", score: 15200, place: 1, runs: 6, last: Math.floor(Date.now() / 1000) - 1800 },
+      { event: "ssx3/ARA1:0", game: "ssx3", kind: "race", name: "Snow Jam", discipline: "Race", time_ms: 175900, time: "2:55.90", rider: "Kaori", score: 9100, place: 3, runs: 2, last: Math.floor(Date.now() / 1000) - 90000 },
+      { event: "ssx3/ARA1:0", game: "ssx3", kind: "race", name: "Snow Jam", discipline: "Race", time_ms: 190020, time: "3:10.02", rider: "Psymon", score: 22100, place: 5, runs: 1, last: Math.floor(Date.now() / 1000) - 200000 },
+      { event: "ssx3/ABA1:3", game: "ssx3", kind: "freestyle", name: "Crow's Nest", discipline: "Big Air", time_ms: null, time: null, score: 312400, rider: "Kaori", place: 2, runs: 3, last: Math.floor(Date.now() / 1000) - 5000 },
+      { event: "ssx3/ABC1:4", game: "ssx3", kind: "race", name: "Happiness", discipline: "Backcountry race", time_ms: 301100, time: "5:01.10", rider: "Mac", score: 4000, place: 4, runs: 1, last: Math.floor(Date.now() / 1000) - 400000 },
+      { event: "tricky/garibaldi", game: "tricky", kind: "race", name: "Garibaldi", time_ms: 232417, time: "3:52.41", rider: "Zoe", score: 11342, place: 2, runs: 4, last: Math.floor(Date.now() / 1000) - 7200 },
+      { event: "tricky/garibaldi-showoff", game: "tricky", kind: "freestyle", name: "Garibaldi", time_ms: null, time: null, score: 188450, rider: "Psymon", place: 1, runs: 2, last: Math.floor(Date.now() / 1000) - 3600 },
+      { event: "tricky/snowdream", game: "tricky", kind: "race", name: "Snowdream", time_ms: 151030, time: "2:31.03", score: 9200, place: 3, runs: 1, last: Math.floor(Date.now() / 1000) - 90000 },
+    ],
   },
   {
     name: "party",
@@ -249,11 +263,24 @@ const mockTricky = {
     engine_root: "/games/ssx3-decomp",
     iso: "/run/media/disc/SSX Tricky (USA).iso",
     serial: "SLUS_203.26",
-    iso_ok: true,
+    iso_ok: !location.search.includes("notricky"),
     iso_note: "",
     enabled: true,
     prepared: true,
     custom_built: true,
+    music_installed: true,
+    music_prepared: true,
+    music_on: true,
+    hud_installed: true,
+    hud_prepared: true,
+    hud: true,
+    hud_parts: { meter: true, layout: true, font: false },
+    menu_installed: true,
+    menu_prepared: true,
+    menu: { enabled: true, colours: true, panels: true, selection: false, rows: true, graphics: true },
+    menu_graphics_built: false,
+    menu_logo: true,
+    music: "courses",
     peak: "Peak Tricky",
     events: 19,
     busy: false,
@@ -274,7 +301,9 @@ if (location.search.includes("trickybusy")) {
   });
 }
 
-function mockInvoke(cmd, args) {  if (cmd === "state") {
+function mockInvoke(cmd, args) {
+  if (cmd.startsWith("boards_")) return mockBoards(cmd, args);
+  if (cmd === "state") {
     if (location.search.includes("setup")) {
       return Promise.resolve({
         ...structuredClone(mockState),
@@ -291,6 +320,17 @@ function mockInvoke(cmd, args) {  if (cmd === "state") {
   }
   if (cmd.startsWith("tricky_")) {
     if (cmd === "tricky_set_enabled") mockTricky.tricky.enabled = !!args?.enabled;
+    if (cmd === "tricky_music_prepare") mockTricky.tricky.music_prepared = true;
+    if (cmd === "tricky_set_music") mockTricky.tricky.music = args?.mode || "courses";
+    if (cmd === "tricky_set_music_on") mockTricky.tricky.music_on = !!args?.enabled;
+    if (cmd === "tricky_set_hud") {
+      if (args?.part === "enabled") mockTricky.tricky.hud = !!args?.enabled;
+      else mockTricky.tricky.hud_parts[args?.part] = !!args?.enabled;
+    }
+    if (cmd === "tricky_hud_prepare") mockTricky.tricky.hud_prepared = true;
+    if (cmd === "tricky_set_menu") mockTricky.tricky.menu[args?.part] = !!args?.enabled;
+    if (cmd === "tricky_menu_prepare") mockTricky.tricky.menu_prepared = true;
+    if (cmd === "tricky_menu_graphics") mockTricky.tricky.menu_graphics_built = true;
     if (cmd === "tricky_set_iso") {
       mockTricky.tricky.iso = args?.iso || mockTricky.tricky.iso;
       mockTricky.tricky.iso_ok = true;
@@ -304,8 +344,11 @@ function mockInvoke(cmd, args) {  if (cmd === "state") {
     return Promise.resolve(true);
   }
   if (cmd === "apply_preset") {
-    if (args.id === "enhanced") Object.assign(mockState.values, { SSX3_RENDER_SCALE: "2", SSX3_AA: "fxaa", SSX3_AO: "fast", SSX3_SNOW: "1" });
-    else Object.assign(mockState.values, { SSX3_RENDER_SCALE: "1", SSX3_AA: "", SSX3_AO: "", SSX3_SNOW: "0" });
+    const preset = mockState.presets.find((p) => p.id === args.id);
+    for (const [k, v] of Object.entries(preset.values)) {
+      if (v === "") delete mockState.values[k];
+      else mockState.values[k] = v;
+    }
     return Promise.resolve(structuredClone(mockState));
   }
   if (cmd === "set_launch_options") {
@@ -403,6 +446,11 @@ function mockInvoke(cmd, args) {  if (cmd === "state") {
   if (cmd === "export_saves") return Promise.resolve("/home/player/Desktop/ssx3-mc0.ps2");
   if (cmd === "import_saves") return Promise.resolve("/home/player/Games/SSX3-ps2/saves/ssx3-mc0.ps2");
   if (cmd === "log_tail") return Promise.resolve("[ssx3] 8082 hand-written functions installed\n[window] display 60 Hz, game 60 Hz");
+  if (cmd === "set_ui_mode") {
+    if (!["minimal", "advanced"].includes(args.mode)) return Promise.reject("unknown launcher mode");
+    mockState.ui_mode = args.mode;
+    return Promise.resolve(structuredClone(mockState));
+  }
   if (cmd === "set_buttons") {
     mockState.buttons = args.value;
     return Promise.resolve(structuredClone(mockState));
@@ -423,6 +471,91 @@ async function call(cmd, args) {
   } catch (e) {
     if (!/cancelled/i.test(String(e))) toast(String(e), true);
     throw e;
+  }
+}
+
+/* The board editor's commands against an in-memory store (browser preview). */
+const mockBoardStore = { next: 0, designs: [], files: {}, enabled: true, applied: [] };
+function mockBoardState() {
+  const b = mockBoardStore;
+  const same = b.applied.length === b.designs.length && b.designs.every((d) => b.applied.includes(d.id + d.hash));
+  return {
+    designs: b.designs.map((d) => ({ ...d, thumb: b.files[d.id]?.thumb || "", in_game: b.applied.includes(d.id + d.hash) })),
+    riders: ["Moby", "Kaori", "Allegra", "Mac", "Zoe", "Griff", "Elise", "Nate", "Psymon", "Viggo"].map((name, index) => ({ index, name, free: index === 0 ? 0 : 20 })),
+    status: !b.enabled ? "off" : !same ? "changes" : b.designs.length ? "in_game" : "empty",
+    in_game: b.applied.length,
+    enabled: b.enabled,
+    installed: true,
+    prepared: true,
+    built: true,
+    busy: false,
+    progress: null,
+    log: "",
+    game_running: false,
+    max_designs: 20,
+    stock: false,
+  };
+}
+function mockBoards(cmd, args) {
+  const b = mockBoardStore;
+  const find = (id) => b.designs.find((d) => d.id === id);
+  const ok = (v) => Promise.resolve(structuredClone(v));
+  switch (cmd) {
+    case "boards_state":
+      return ok(mockBoardState());
+    case "boards_create": {
+      const d = { id: (Math.random().toString(16).slice(2) + "0000000000000000").slice(0, 16), slot: b.next++, name: args.name, riders: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9], updated: 0, hash: "" };
+      b.designs.push(d);
+      return ok(d);
+    }
+    case "boards_save": {
+      const d = find(args.args.id);
+      Object.assign(d, { name: args.args.name, riders: args.args.riders, shape: args.args.shape, bindings: args.args.bindings, w: args.args.w, h: args.args.h, hash: String(args.args.top.length + args.args.thumb.length + args.args.name + args.args.shape + args.args.bindings) });
+      b.files[d.id] = { design: args.args.design, thumb: args.args.thumb };
+      return ok(d);
+    }
+    case "boards_load": {
+      const d = find(args.id);
+      return d ? ok({ ...d, design: b.files[d.id]?.design ?? null }) : Promise.reject("this board was deleted");
+    }
+    case "boards_put_asset": {
+      const name = `a${Object.keys(b.files).length}${Math.random().toString(16).slice(2, 8)}`;
+      b.files[name] = args.data;
+      return ok(name);
+    }
+    case "boards_asset":
+      return ok(b.files[args.name]);
+    case "boards_delete":
+      b.trash = find(args.id);
+      b.designs = b.designs.filter((d) => d.id !== args.id);
+      return ok(mockBoardState());
+    case "boards_restore":
+      if (b.trash) b.designs.push(b.trash);
+      return ok(mockBoardState());
+    case "boards_duplicate": {
+      const src = find(args.id);
+      const d = { ...src, id: (Math.random().toString(16).slice(2) + "0000000000000000").slice(0, 16), slot: b.next++, name: `${src.name} 2` };
+      b.designs.push(d);
+      b.files[d.id] = structuredClone(b.files[src.id] || {});
+      return ok(d);
+    }
+    case "boards_apply":
+      b.applied = b.designs.map((d) => d.id + d.hash);
+      return ok(mockBoardState());
+    case "boards_set_enabled":
+      b.enabled = args.enabled;
+      return ok(mockBoardState());
+    case "boards_stock_list":
+      return ok(null);
+    case "boards_preview":
+      if (location.search.includes("nopreview")) return Promise.reject("choose the SSX 3 disc in Setup to see the boards in 3D");
+      return Promise.resolve(window.__mockBoardModels ?? null);
+    case "boards_models":
+      // a test page may hand in the importer's shapes from a local run;
+      // before an apply (no ?applied) only the preview run has them
+      return ok(location.search.includes("applied") ? window.__mockBoardModels ?? null : null);
+    default:
+      return Promise.reject(`${cmd} is not in the preview`);
   }
 }
 
@@ -489,61 +622,96 @@ function hints() {
     <span class="hint">${dpadGlyph()} Navigate</span>
     <span class="hint">${back} Back</span>
     <span class="hint"><kbd>LB</kbd><kbd>RB</kbd> Tabs</span>
-    <span class="hint" style="color:#5f7d92">F11 fullscreen &middot; F10 settings in game</span>
+    ${activeMain === "settings" ? `<span class="hint"><kbd>LT</kbd><kbd>RT</kbd> Sections</span>` : ""}
+    ${activeMain === "boards" ? `<span class="hint"><kbd>LT</kbd><kbd>RT</kbd> Top/Base</span>` : ""}
   `;
 }
 
-function promptSet() {
-  const ps2 = state.buttons === "ps2";
-  const wrap = document.createElement("div");
-  wrap.className = "prompt-set";
-  wrap.innerHTML = `
-    <div class="prompt-head">
-      <b>Button prompts</b>
-      <small>${
-        state.texreplace_present
-          ? "Xbox uses the texture patch in the texreplace folder."
-          : "The Xbox prompt patch is generated from the texture dump. \"Re-read textures\" reads the disc up front; one session adds the last menus - after that, every start shows Xbox prompts."
-      }</small>
-    </div>
-    <div class="prompt-cards">
-      <button class="prompt-card ${ps2 ? "active" : ""}" data-set="ps2">
-        <span class="glyphs">${psGlyph("cross")}${psGlyph("circle")}${psGlyph("square")}${psGlyph("triangle")}</span>
-        <b>PlayStation 2</b>
-        <small>original glyphs</small>
-      </button>
-      <button class="prompt-card ${ps2 ? "" : "active"}" data-set="xbox">
-        <span class="glyphs">
-          ${glyph("A")}${glyph("B")}${glyph("X")}${glyph("Y")}
-        </span>
-        <b>Xbox</b>
-        <small>texture patch</small>
-      </button>
-    </div>`;
-  wrap.querySelectorAll("[data-set]").forEach((btn) => {
-    btn.addEventListener("click", async () => {
-      const next = await call("set_buttons", { value: btn.dataset.set });
-      render(next);
-      toast(`Button prompts: ${btn.dataset.set.toUpperCase()}`);
-    });
+/* The Settings sub-tabs. Which field sits where is the schema's `group`
+   (logic.js `fieldTab`); `textures`, `menu` and `tricky` are panes of their
+   own (`menu` and `tricky` list plugins and share one pane's code). A group
+   the UI does not know lands in "engine", so a new engine setting always
+   shows up somewhere. */
+const TABS = SETTINGS_TABS;
+const PANES = new Set(["textures", "menu"]);
+/* Which plugin pane is showing: the Tricky main tab, Settings' Menu
+   sub-tab, or none. */
+function pluginView() {
+  if (activeMain === "tricky") return "tricky";
+  if (activeMain === "settings" && activeTab === "menu") return "menu";
+  return null;
+}
+/* The element a plugin pane renders into. */
+function pluginHost() {
+  return pluginView() === "tricky" ? $("tricky-host") : $("fields");
+}
+const groupOf = fieldTab;
+// ?tab=<id> opens a tab directly (browser previews against the mock)
+// (the Engine sub-tab was called "advanced" before the main tabs)
+let activeTab =
+  [new URLSearchParams(location.search).get("tab"), localStorage.getItem("settingsTab")]
+    .map((t) => (t === "advanced" ? "engine" : t))
+    .find((t) => TABS.includes(t)) || "display";
+
+/* A tab's fields under their schema sections (in the order the sections
+   first appear), each dependent field right after the switch it needs. */
+const SECTION_LABELS = { picture: "Picture", light: "Light", effects: "Snow & effects" };
+function renderFieldList(box, list) {
+  const keys = new Set(list.map((f) => f.key));
+  const order = [];
+  const bySection = new Map();
+  list.forEach((f) => {
+    const s = f.section || "";
+    if (!bySection.has(s)) {
+      bySection.set(s, []);
+      order.push(s);
+    }
+    bySection.get(s).push(f);
   });
-  return wrap;
+  order.forEach((s) => {
+    if (s) {
+      const head = document.createElement("h4");
+      head.className = "field-section";
+      head.textContent = SECTION_LABELS[s] ?? s.charAt(0).toUpperCase() + s.slice(1);
+      box.append(head);
+    }
+    const group = bySection.get(s);
+    const dependents = (key) => group.filter((g) => g.requires === key);
+    // (A switch with dependents leads its section, so they sit together.)
+    group
+      .slice()
+      .sort((x, y) => (dependents(y.key).length > 0) - (dependents(x.key).length > 0))
+      .filter((f) => !f.requires || !keys.has(f.requires) || !group.some((g) => g.key === f.requires))
+      .forEach((f) => {
+        box.append(field(f));
+        dependents(f.key).forEach((d) => {
+          const row = field(d);
+          row.classList.add("field-dep");
+          box.append(row);
+        });
+      });
+  });
+  syncDependents(box);
+  if (!box.dataset.depSync) {
+    box.dataset.depSync = "1";
+    box.addEventListener("change", () => syncDependents(box));
+  }
 }
 
-/* The tabs. Which field sits where is the schema's `group`; `textures` and
-   `tricky` are panes of their own. A group the UI does not know lands in
-   "advanced", so a new engine setting always shows up somewhere. */
-const TABS = ["display", "graphics", "controls", "textures", "tricky", "advanced"];
-const PANES = new Set(["textures", "tricky"]);
-const groupOf = (f) => (TABS.includes(f.group) && !PANES.has(f.group) ? f.group : "advanced");
-// ?tab=<id> opens a tab directly (browser previews against the mock)
-let activeTab =
-  new URLSearchParams(location.search).get("tab") ||
-  localStorage.getItem("settingsTab") ||
-  "display";
+/* Grey out fields whose switch is off (they keep their values). */
+function syncDependents(box) {
+  box.querySelectorAll(".field-dep").forEach((row) => {
+    const f = state.schema.find((x) => x.key === row.dataset.field);
+    const sw = box.querySelector(`[data-key="${f?.requires}"]`);
+    const on = !sw || (sw.type === "checkbox" ? sw.checked : sw.value && sw.value !== "0");
+    row.classList.toggle("off", !on);
+    row.querySelectorAll("[data-key]").forEach((el) => (el.disabled = !on));
+  });
+}
 
 /* The value the engine uses for a field: what is saved, else its default. */
 function fieldValue(f) {
+  if (f.key === "ui.buttons") return state.buttons;
   return state.values[f.key] ?? f.default ?? "";
 }
 
@@ -558,16 +726,40 @@ function field(f) {
   const row = document.createElement("div");
   row.className = "field";
   row.dataset.field = f.key;
+  // a switch other fields hang on starts its own row, they follow it
+  if (state.schema.some((x) => x.requires === f.key)) row.classList.add("field-parent");
 
   const label = document.createElement("div");
   label.className = "label";
-  label.innerHTML = `<b>${escapeHtml(f.label)}</b><small>${escapeHtml(f.help)}</small>`;
+  const tag = f.experimental ? ` <span class="field-tag">experimental</span>` : "";
+  label.innerHTML = `<b>${escapeHtml(f.label)}${tag}</b>`;
+  if (f.help) label.querySelector("b").after(infoButton(f.help));
 
   const control = document.createElement("div");
   control.className = "control";
   const value = fieldValue(f);
 
-  if (f.kind === "bool") {
+  if (f.key === "ui.buttons") {
+    // the two glyph sets as cards, as the game will show them
+    const ps2 = value === "ps2";
+    control.innerHTML = `<div class="prompt-cards" role="group" aria-label="Button prompts">
+      <button type="button" class="prompt-card ${ps2 ? "" : "active"}" data-set="xbox" aria-pressed="${!ps2}">
+        <span class="glyphs">${glyph("A")}${glyph("B")}${glyph("X")}${glyph("Y")}</span><b>Xbox</b></button>
+      <button type="button" class="prompt-card ${ps2 ? "active" : ""}" data-set="ps2" aria-pressed="${ps2}">
+        <span class="glyphs">${psGlyph("cross")}${psGlyph("circle")}${psGlyph("square")}${psGlyph("triangle")}</span><b>PlayStation</b></button>
+    </div>`;
+    control.querySelectorAll("[data-set]").forEach((b) =>
+      b.addEventListener("click", async () => {
+        if (b.dataset.set === state.buttons) return;
+        try {
+          render(await call("set_buttons", { value: b.dataset.set }), true);
+          toast(`Button prompts: ${b.querySelector("b").textContent}`);
+        } catch (e) {}
+      }),
+    );
+    row.append(label, control);
+    return row; // a launcher setting: no engine value, no reset
+  } else if (f.kind === "bool") {
     control.innerHTML = `<label class="switch">
       <input type="checkbox" data-key="${f.key}" ${value && value !== "0" ? "checked" : ""}>
       <span></span></label>`;
@@ -590,6 +782,7 @@ function field(f) {
     control.innerHTML = `<input type="text" data-key="${f.key}" data-kind="${f.kind}" spellcheck="false"
       placeholder="${hint}" value="${escapeAttr(value ?? "")}">`;
   }
+  control.querySelector("[data-key]").dataset.scope = f.scope || "engine";
   const reset = document.createElement("button");
   reset.className = "field-reset";
   reset.title = "Back to the default";
@@ -599,8 +792,7 @@ function field(f) {
     const el = control.querySelector("[data-key]");
     if (el.type === "checkbox") el.checked = !!f.default && f.default !== "0";
     else el.value = f.default ?? "";
-    markChanged();
-    scheduleSave();
+    el.dispatchEvent(new Event("change", { bubbles: true }));
   });
   control.append(reset);
   row.classList.toggle("changed", isChanged(f));
@@ -638,24 +830,37 @@ function markChanged() {
   });
 }
 
-/* Presets: the adapter's ready-made combinations, above the graphics tab. */
-function presetRow() {
+/* Presets: the adapter's ready-made combinations, as tiles above the
+   sub-tabs. A tile is marked when the settings match all of its values. */
+function presetMatches(p) {
+  return Object.entries(p.values || {}).every(([k, v]) => {
+    const f = state.schema.find((x) => x.key === k);
+    const now = state.values[k] ?? "";
+    if (f?.kind === "bool") return (now !== "" && now !== "0") === (v !== "" && v !== "0");
+    return now === v || (v === "" && f && now === (f.default ?? ""));
+  });
+}
+
+function presetTiles() {
   const wrap = document.createElement("div");
-  wrap.className = "preset-row";
-  wrap.innerHTML =
-    `<span class="preset-label">Presets</span>` +
-    state.presets
-      .map(
-        (p) =>
-          `<button class="ghost small" data-preset="${escapeAttr(p.id)}" title="${escapeAttr(p.help)}">${escapeHtml(p.label)}</button>`,
-      )
-      .join("");
+  wrap.className = "preset-tiles";
+  wrap.innerHTML = state.presets
+    .map(
+      (p) => `<button class="preset-tile ${presetMatches(p) ? "on" : ""}" data-preset="${escapeAttr(p.id)}">
+        <b>${escapeHtml(p.label)}</b><small>${escapeHtml(p.help)}</small></button>`,
+    )
+    .join("");
   wrap.querySelectorAll("[data-preset]").forEach((b) =>
     b.addEventListener("click", async () => {
       clearTimeout(saveTimer);
-      const next = await call("apply_preset", { id: b.dataset.preset });
-      render(next, true);
-      toast(`Preset: ${b.textContent}`);
+      saveTimer = null;
+      try {
+        const next = await call("apply_preset", { id: b.dataset.preset });
+        render(next, true);
+        toast(`Preset: ${b.querySelector("b").textContent}`);
+      } catch (e) {
+        /* call() already showed the message */
+      }
     }),
   );
   return wrap;
@@ -669,11 +874,11 @@ function launchOptions() {
   const example = state.platform === "linux" ? "gamemoderun mangohud" : "";
   wrap.innerHTML = `
     <div class="field">
-      <div class="label"><b>Start through</b><small>Programs the game is started through, in order${example ? ` (e.g. <code>${example}</code>)` : ""}. Empty: start it directly.</small></div>
+      <div class="label"><b>Start through</b><small>Programs to start the game through${example ? `, e.g. <code>${example}</code>` : ""}.</small></div>
       <div class="control"><input type="text" id="launch-wrapper" spellcheck="false" placeholder="${example}" value="${escapeAttr(state.launch.wrapper)}"></div>
     </div>
     <div class="field tall">
-      <div class="label"><b>Extra environment</b><small>One <code>KEY=VALUE</code> per line, for engine options that have no switch here.</small></div>
+      <div class="label"><b>Extra environment</b><small><code>KEY=VALUE</code> per line, for options without a switch.</small></div>
       <div class="control"><textarea id="launch-env" rows="3" spellcheck="false" placeholder="SSX3_OPTION=1">${escapeHtml(state.launch.env)}</textarea></div>
     </div>
     <div class="launch-actions">
@@ -709,6 +914,7 @@ function collect() {
   const values = {};
   document.querySelectorAll("#fields [data-key]").forEach((el) => {
     const key = el.dataset.key;
+    if (el.dataset.scope === "launcher") return;
     if (el.type === "checkbox") {
       values[key] = el.checked ? "1" : "0";
     } else {
@@ -729,24 +935,26 @@ function render(next, force = false) {
   lastStateJson = json;
   renderSession();
   if (same) return;
-  document.querySelectorAll(".prompt-set, .preset-row, .launch-options").forEach((el) => el.remove());
+  document.querySelectorAll(".prompt-set, .preset-tiles, .launch-options, .more-advanced").forEach((el) => el.remove());
 
   const preview = forcedSetup();
   const engineReady = !preview && state.binary.state === "ready";
   const discReady = !preview && state.disc.state === "ready";
   const ready = engineReady && discReady;
-  const chip = (id, ok, text) => {
-    const el = $(id);
-    el.classList.toggle("ok", ok);
-    el.classList.toggle("bad", !ok);
-    el.querySelector(".v").textContent = text;
-  };
-  chip("chip-engine", engineReady, engineReady ? "ready" : "missing");
-  chip("chip-disc", discReady, discReady ? "disc ok" : "no disc");
+  renderShell(state);
 
 
   $("rig-engine").textContent = state.engine_root;
   $("rig-disc").textContent = state.disc.detail;
+  const discPill = $("rig-disc-pill");
+  discPill.textContent = discReady ? "ok" : "missing";
+  discPill.classList.toggle("bad", !discReady);
+  // During the first-run setup its own boxes stand for these two.
+  $("rig-disc-box").hidden = !discReady;
+  // during setup the paths are for everyone: an engine checkout may already exist
+  document.querySelector(".rig-paths")?.toggleAttribute("data-advanced", discReady && engineReady);
+  $("rig-engine-box").hidden = !engineReady;
+  if (activeMain === "rig") renderRigTricky();
   $("rig-saves").textContent = state.saves;
   const g = state.game;
   $("rig-played").textContent = g.sessions
@@ -771,7 +979,10 @@ function render(next, force = false) {
 
   const tabs = $("tabs");
   tabs.innerHTML = "";
-  TABS.forEach((id) => {
+  const subTabs = visibleSubTabs(uiMode());
+  if (!subTabs.includes(activeTab)) activeTab = "display";
+  if (state.presets.length) tabs.before(presetTiles());
+  subTabs.forEach((id) => {
     const b = document.createElement("button");
     b.className = "tab" + (id === activeTab ? " active" : "");
     b.textContent = id;
@@ -782,8 +993,28 @@ function render(next, force = false) {
 
   const fields = $("fields");
   const texturesTab = activeTab === "textures";
-  const trickyTab = activeTab === "tricky";
+  const trickyTab = activeTab === "menu";
   fields.classList.toggle("textures-pane", texturesTab);
+  // The Tricky main tab: kept across the state refresh like the panes above.
+  const trickyHost = $("tricky-host");
+  if (activeMain === "tricky" && ready) {
+    if (!trickyHost.querySelector('.tricky-pane[data-view="tricky"]')) {
+      trickyHost.innerHTML = `<div class="tex-pane tricky-pane" data-view="tricky"><p class="muted">Loading…</p></div>`;
+      renderTricky(trickyHost);
+    }
+  } else if (trickyHost.firstChild) {
+    trickyHost.innerHTML = "";
+  }
+  const host = $("boards-host");
+  if (activeMain === "boards" && ready) {
+    // Kept across the state refresh: it holds the editor and its canvas.
+    if (!host.querySelector(".boards-pane, .tex-pane")) {
+      host.innerHTML = `<div class="tex-pane"><p class="muted">Loading…</p></div>`;
+      renderBoards(host);
+    }
+  } else if (host.querySelector(".boards-pane, .tex-pane")) {
+    host.innerHTML = "";
+  }
   if (texturesTab) {
     // Keep the pane when the 5s state refresh runs: rebuilding it would lose
     // the scroll position and flicker while a texture job is streaming.
@@ -792,22 +1023,30 @@ function render(next, force = false) {
       renderTextures(fields);
     }
   } else if (trickyTab) {
-    // Same for the Tricky pane: a job is streaming its log into it.
-    if (!fields.querySelector(".tricky-pane")) {
-      fields.innerHTML = "";
+    // Same for the menu pane: a job is streaming its log into it.
+    if (!fields.querySelector(`.tricky-pane[data-view="menu"]`)) {
+      fields.innerHTML = `<div class="tex-pane tricky-pane" data-view="menu"><p class="muted">Loading…</p></div>`;
       renderTricky(fields);
     }
   } else {
-    if (activeTab === "controls") fields.before(promptSet());
-    if (activeTab === "graphics" && state.presets.length) fields.before(presetRow());
     fields.innerHTML = "";
-    state.schema
-      .filter((f) => groupOf(f) === activeTab)
-      .forEach((f) => fields.append(field(f)));
-    if (activeTab === "advanced") fields.after(launchOptions());
+    renderFieldList(fields, visibleFields(state.schema, uiMode(), activeTab));
+    if (activeTab === "engine") fields.after(launchOptions());
+    const more = hiddenCount(state.schema, uiMode(), activeTab);
+    if (more) {
+      const b = document.createElement("button");
+      b.className = "more-advanced";
+      b.textContent = `${more} more in Advanced`;
+      b.addEventListener("click", () => setUiMode("advanced"));
+      fields.after(b);
+    }
   }
 
   fields.querySelectorAll("[data-key]").forEach((el) => {
+    if (el.dataset.scope === "launcher") {
+      el.addEventListener("change", () => saveLauncherField(el));
+      return;
+    }
     el.addEventListener("change", () => {
       markChanged();
       scheduleSave();
@@ -821,10 +1060,8 @@ function render(next, force = false) {
   });
 
   $("setup").hidden = ready;
-  $("settings-card").hidden = !ready;
   $("install-engine").hidden = engineReady;
   $("engine-note").hidden = engineReady;
-  $("grid").classList.toggle("setup-mode", !ready);
   if (!engineReady) {
     $("update-engine").hidden = true;
     $("update-note").hidden = true;
@@ -903,10 +1140,44 @@ async function setTrickyIso(path) {
   try {
     await call("tricky_set_iso", { iso: path });
     toast("Tricky disc set");
-    if (activeTab === "tricky") renderTricky($("fields"));
+    renderRigTricky();
+    if (pluginView()) renderTricky(pluginHost());
   } catch (e) {
     /* call() already showed the message */
   }
+}
+
+/* The SSX Tricky disc box in Setup. */
+async function renderRigTricky() {
+  let t;
+  try {
+    t = (await call("tricky_state")).tricky;
+  } catch (e) {
+    return;
+  }
+  const pill = $("rig-tricky-pill");
+  pill.textContent = t.iso_ok ? "ok" : "missing";
+  pill.classList.toggle("bad", !t.iso_ok);
+  $("rig-tricky-disc").textContent = t.iso_ok
+    ? `${trickyFileName(t.iso)} · ${t.serial || "SLUS-20326"}`
+    : t.iso_note || "SLUS-20326 (USA), .iso or .bin";
+}
+
+async function chooseTrickyIso() {
+  try {
+    await call("tricky_choose_iso");
+    toast("Tricky disc set");
+  } catch (e) {
+    /* cancelled or already reported */
+  }
+  renderRigTricky();
+}
+
+/* A file dropped on the Tricky box in Setup is the Tricky disc; anywhere
+   else it is the SSX 3 disc. */
+function dropIsTricky(x, y) {
+  if (activeMain !== "rig" || x == null) return false;
+  return !!document.elementFromPoint(x, y)?.closest("#rig-tricky-box");
 }
 
 /* Running job: a filled bar while courses import or the front end compiles
@@ -928,65 +1199,36 @@ function trickyProgress(p) {
   </div>`;
 }
 
-async function renderTricky(el) {
-  clearTimeout(trickyPoll);
-  el.innerHTML = "";
-  const pane = document.createElement("div");
-  pane.className = "tex-pane tricky-pane";
-  el.append(pane);
-  let data;
-  try {
-    data = await call("tricky_state");
-  } catch (e) {
-    pane.innerHTML = `<p class="tex-empty">${escapeHtml(String(e))}</p>`;
-    return;
-  }
-  const t = data.tricky;
-  const step = (ok, label, detail, action = "") => `
-    <li class="${ok ? "ok" : "todo"}">
-      <span class="tricky-dot"></span>
-      <div><b>${escapeHtml(label)}</b><small>${escapeHtml(detail)}</small></div>
-      ${action}
-    </li>`;
-  const card = document.createElement("div");
-  card.className = "tricky-card" + (t.enabled ? " on" : "");
-  card.innerHTML = `
-    <div class="tricky-head">
-      <div class="tricky-title">
-        <b>Peak Tricky</b>
-        <small>${t.installed ? `${t.events} events · SSX 3 physics` : "SSX Tricky courses, as a plugin"}</small>
-      </div>
-      <button class="pill-switch" role="switch" aria-checked="${t.enabled}" ${t.installed && !t.busy ? "" : "disabled"} title="${t.enabled ? "Courses on" : "Courses off"}"><span class="knob"></span></button>
-    </div>
+/* Where the music plugin plays Tricky's songs. Every mode's text is on the
+   card all the time: the choice should be readable before it is made. */
+const TRICKY_MUSIC_MODES = [
+  ["courses", "Courses", "Tricky's songs on the Tricky courses. SSX 3 keeps its own music."],
+  ["mix", "Mixed", "On every event, Tricky's songs take turns with SSX 3's playlist."],
+  ["all", "Tricky", "Only Tricky's songs, on every event."],
+];
+let trickyRenderToken = 0;
+
+/* The tab: the disc every Tricky plugin reads (top), one card per plugin,
+   and the job both share (bottom). A render builds the pane off screen and
+   swaps it in, so a refresh never blanks the tab. */
+/* The SSX Tricky disc: one for every Tricky plugin, chosen in Setup. */
+function trickyDiscBar(t, done) {
+  const disc = document.createElement("section");
+  disc.className = "tricky-disc";
+  disc.innerHTML = `
     <div class="tricky-drop ${t.iso_ok ? "has-disc" : ""}" role="button" tabindex="0">
       <span class="tricky-badge">ISO</span>
-      <b>${t.iso_ok ? escapeHtml(trickyFileName(t.iso)) : "Drop the SSX Tricky disc image"}</b>
-      <small>${t.iso_ok ? `${escapeHtml(t.serial || "SLUS-20326")} · click to replace` : "SLUS-20326 (USA) · .iso or .bin"}</small>
-    </div>
-    <ul class="tricky-steps">
-      ${step(t.installed, "Plugin", t.installed ? t.plugin_dir : "not installed - the download is the plugin's code only (a few MB)", t.installed ? "" : `<button class="ghost small" data-act="install">Download</button>`)}
-      ${step(t.iso_ok, "Disc", t.iso_ok ? t.serial || "SLUS-20326" : escapeHtml(t.iso_note || "no Tricky image chosen"))}
-      ${step(t.prepared, "Courses", t.prepared ? "prepared from your disc" : "not prepared yet", t.installed && t.iso_ok && !t.prepared && !t.busy ? `<button class="ghost small" data-act="prepare">Prepare</button>` : "")}
-      ${step(t.custom_built, "Front end", t.custom_built ? "ssx3-custom built" : "plugin code not built", t.installed && t.prepared && !t.custom_built && !t.busy ? `<button class="ghost small" data-act="build">Build</button>` : "")}
-    </ul>
-    ${t.busy ? trickyProgress(t.progress) : ""}
-    ${t.busy ? `<div class="job-actions"><button class="ghost small" data-cancel-job>Cancel</button></div>` : ""}
-    <pre class="tricky-log">${escapeHtml(t.log || "no job yet")}</pre>
-    <p class="tricky-note">Courses come from your own disc. Only the plugin's code is downloaded, never game data.</p>
-  `;
-  pane.append(card);
-
-  const refresh = () => renderTricky(el);
-  card.querySelector("[data-cancel-job]")?.addEventListener("click", async () => {
-    await call("job_cancel", { kind: "tricky" }).catch(() => {});
-    toast("Tricky job cancelled");
-    refresh();
-  });
-  card.querySelector(".pill-switch").addEventListener("click", async () => {
-    await call("tricky_set_enabled", { enabled: !t.enabled }).catch(() => {});
-    refresh();
-  });
-  const drop = card.querySelector(".tricky-drop");
+      <div class="tricky-drop-text">
+        <b>${t.iso_ok ? escapeHtml(trickyFileName(t.iso)) : "Drop your SSX Tricky disc image"}</b>
+        <small>${
+          t.iso_ok
+            ? `${escapeHtml(t.serial || "SLUS-20326")} · click or drop to replace`
+            : escapeHtml(t.iso_note || "SLUS-20326 (USA) · .iso or .bin · click to choose")
+        }</small>
+      </div>
+      <span class="tricky-drop-state">${t.iso_ok ? "disc ok" : "no disc"}</span>
+    </div>`;
+  const drop = disc.querySelector(".tricky-drop");
   const pick = async () => {
     try {
       await call("tricky_choose_iso");
@@ -994,7 +1236,7 @@ async function renderTricky(el) {
     } catch (e) {
       /* cancelled or already reported */
     }
-    refresh();
+    done();
   };
   drop.addEventListener("click", pick);
   drop.addEventListener("keydown", (e) => {
@@ -1003,22 +1245,311 @@ async function renderTricky(el) {
       pick();
     }
   });
-  card.querySelectorAll("[data-act]").forEach((button) => {
-    button.addEventListener("click", async () => {
-      const act = button.dataset.act;
-      button.disabled = true;
-      button.textContent = act === "install" ? "Downloading…" : "Working…";
+  return disc;
+}
+
+async function renderTricky(el) {
+  clearTimeout(trickyPoll);
+  const token = ++trickyRenderToken;
+  let data;
+  try {
+    data = await call("tricky_state");
+  } catch (e) {
+    if (token !== trickyRenderToken) return;
+    el.innerHTML = `<div class="tex-pane tricky-pane"><p class="tex-empty">${escapeHtml(String(e))}</p></div>`;
+    return;
+  }
+  if (token !== trickyRenderToken || !pluginView()) return;
+  const t = data.tricky;
+  const idle = !t.busy;
+  // The menu tab shows the menu plugin alone: it changes SSX 3's own menus
+  // and needs no Tricky disc.
+  const menuView = pluginView() === "menu";
+  const pane = document.createElement("div");
+  pane.className = "tex-pane tricky-pane" + (menuView ? " menu-view" : " tricky-view");
+  pane.dataset.view = pluginView();
+  const refresh = () => renderTricky(el);
+  const step = (ok, label, detail, action = "") => `
+    <li class="${ok ? "ok" : "todo"}">
+      <span class="tricky-dot"></span>
+      <div><b>${escapeHtml(label)}</b><small>${escapeHtml(detail)}</small></div>
+      ${action}
+    </li>`;
+  const act = (name, label) => `<button class="ghost small" data-act="${name}">${label}</button>`;
+
+  // The disc lives in Setup; without it the plugins here can do nothing.
+  if (!menuView && !t.iso_ok) {
+    const need = document.createElement("section");
+    need.className = "tricky-need";
+    need.innerHTML = `<p>Needs the SSX Tricky disc. Choose it in Setup.</p><button class="ghost small">Open Setup</button>`;
+    need.querySelector("button").addEventListener("click", () => selectMain("rig"));
+    pane.append(need);
+  }
+
+  // ── courses ──
+  const courses = document.createElement("section");
+  courses.className = "tricky-card" + (t.enabled && t.installed ? " on" : "");
+  courses.innerHTML = `
+    <div class="tricky-head">
+      <div class="tricky-title">
+        <b>Courses</b>
+        <small>${t.installed ? `${escapeHtml(t.peak || "Peak Tricky")} · ${t.events} events · SSX 3 physics` : "SSX Tricky's courses as a peak of their own"}</small>
+      </div>
+      <button class="pill-switch" role="switch" aria-checked="${t.enabled}" ${t.installed && idle ? "" : "disabled"} aria-label="Tricky courses"><span class="knob"></span></button>
+    </div>
+    <ul class="tricky-steps">
+      ${step(t.installed, "Plugin", t.installed ? t.plugin_dir : "not installed · the download is code only, a few MB", t.installed ? "" : act("install", "Download"))}
+      ${step(t.prepared, "Courses", t.prepared ? "made from your disc" : t.iso_ok ? "not made yet" : "needs the disc", t.installed && t.iso_ok && !t.prepared && idle ? act("prepare", "Prepare") : "")}
+    </ul>`;
+  if (!menuView) pane.append(courses);
+  const toggle = courses.querySelector(".pill-switch");
+  toggle.addEventListener("click", async () => {
+    // In place: the rest of the tab does not depend on the switch.
+    const on = toggle.getAttribute("aria-checked") !== "true";
+    toggle.setAttribute("aria-checked", String(on));
+    courses.classList.toggle("on", on);
+    try {
+      await call("tricky_set_enabled", { enabled: on });
+    } catch (e) {
+      refresh();
+    }
+  });
+
+  // ── music: listed once its plugin is in the engine's plugin folder ──
+  const music = document.createElement("section");
+  music.className = "tricky-card";
+  if (t.music_installed) {
+    const ready = t.music_prepared && t.custom_built;
+    let musicOn = t.music_on && ready;
+    music.classList.toggle("on", musicOn);
+    const current = TRICKY_MUSIC_MODES.some((m) => m[0] === t.music) ? t.music : "courses";
+    music.innerHTML = `
+      <div class="tricky-head">
+        <div class="tricky-title">
+          <b>Music</b>
+          <small>SSX Tricky's soundtrack, 19 songs</small>
+        </div>
+        <button class="pill-switch" role="switch" aria-checked="${musicOn}" ${ready && idle ? "" : "disabled"} aria-label="Tricky music"><span class="knob"></span></button>
+      </div>
+      <div class="tricky-modes" data-advanced role="radiogroup" aria-label="Where SSX Tricky's songs play">
+        ${TRICKY_MUSIC_MODES.map(
+          ([id, label, text]) => `
+          <button class="tricky-mode${id === current ? " active" : ""}" role="radio" aria-checked="${id === current}" data-music="${id}" ${musicOn && idle ? "" : "disabled"}>
+            <span class="tricky-radio"></span>
+            <span class="tricky-mode-text"><b>${label}</b><small>${escapeHtml(text)}</small></span>
+          </button>`,
+        ).join("")}
+      </div>
+      <ul class="tricky-steps">
+        ${step(t.music_prepared, "Songs", t.music_prepared ? "made from your discs" : t.iso_ok ? "not made yet · about 0.9 GB" : "needs the disc", t.iso_ok && !t.music_prepared && idle ? act("music_prepare", "Prepare") : "")}
+      </ul>`;
+    const buttons = [...music.querySelectorAll("[data-music]")];
+    const musicToggle = music.querySelector(".pill-switch");
+    musicToggle.addEventListener("click", async () => {
+      // In place: off keeps the chosen place, greyed out.
+      musicOn = musicToggle.getAttribute("aria-checked") !== "true";
+      musicToggle.setAttribute("aria-checked", String(musicOn));
+      music.classList.toggle("on", musicOn);
+      buttons.forEach((b) => (b.disabled = !musicOn));
       try {
-        await call(`tricky_${act}`);
+        await call("tricky_set_music_on", { enabled: musicOn });
+      } catch (e) {
+        refresh();
+      }
+    });
+    buttons.forEach((button) => {
+      button.addEventListener("click", async () => {
+        if (button.classList.contains("active")) return;
+        const mark = (id) =>
+          buttons.forEach((b) => {
+            const on = b.dataset.music === id;
+            b.classList.toggle("active", on);
+            b.setAttribute("aria-checked", String(on));
+          });
+        const before = buttons.find((b) => b.classList.contains("active"))?.dataset.music;
+        mark(button.dataset.music);
+        try {
+          await call("tricky_set_music", { mode: button.dataset.music });
+        } catch (e) {
+          mark(before);
+        }
+      });
+    });
+  } else {
+    music.classList.add("soon");
+    music.innerHTML = `
+      <div class="tricky-head">
+        <div class="tricky-title">
+          <b>Music</b>
+          <small>SSX Tricky's soundtrack</small>
+        </div>
+      </div>
+      <p class="tricky-note">The music plugin is not in the engine's plugin folder. It is not published yet.</p>`;
+  }
+  if (!menuView) pane.append(music);
+
+  // ── HUD: listed once its plugin is in the engine's plugin folder ──
+  if (t.hud_installed && !menuView) {
+    const hudReady = t.hud_prepared && t.custom_built;
+    const hudParts = [
+      ["meter", "Tricky meter", "Boost meter, TRICKY letters and the trick pill"],
+      ["layout", "Layout", "Tricky's arrangement of speed, time and place"],
+      ["font", "Font", "Tricky's font in the HUD and the menus"],
+    ];
+    const hud = document.createElement("section");
+    hud.className = "tricky-card" + (t.hud && hudReady ? " on" : "");
+    hud.innerHTML = `
+      <div class="tricky-head">
+        <div class="tricky-title">
+          <b>HUD</b>
+          <small>SSX Tricky's HUD in SSX 3. Choose what to take from it.</small>
+        </div>
+        <button class="pill-switch" role="switch" data-hud="enabled" aria-checked="${t.hud && hudReady}" ${hudReady && idle ? "" : "disabled"} aria-label="Tricky HUD"><span class="knob"></span></button>
+      </div>
+      <ul class="tricky-parts" data-advanced>
+        ${hudParts
+          .map(
+            ([key, label, detail]) => `
+        <li>
+          <span class="tricky-mode-text"><b>${label}</b><small>${detail}</small></span>
+          <button class="pill-switch small" role="switch" data-hud="${key}" aria-checked="${!!t.hud_parts[key]}" ${hudReady && idle && t.hud ? "" : "disabled"} aria-label="${label}"><span class="knob"></span></button>
+        </li>`,
+          )
+          .join("")}
+      </ul>
+      <p class="tricky-note" data-advanced>Uber tricks light the TRICKY letters: yellow, orange, red. All red is SUPER UBER. Single player only.</p>
+      <ul class="tricky-steps">
+        ${step(t.hud_prepared, "Pictures", t.hud_prepared ? "made from your discs" : t.iso_ok ? "not made yet" : "needs the disc", t.iso_ok && !t.hud_prepared && idle ? act("hud_prepare", "Prepare") : "")}
+      </ul>`;
+    pane.append(hud);
+    hud.querySelectorAll("[data-hud]").forEach((toggle) => {
+      toggle.addEventListener("click", async () => {
+        const part = toggle.dataset.hud;
+        const on = toggle.getAttribute("aria-checked") !== "true";
+        toggle.setAttribute("aria-checked", String(on));
+        if (part === "enabled") {
+          hud.classList.toggle("on", on);
+          hud.querySelectorAll(".tricky-parts [data-hud]").forEach((b) => (b.disabled = !on));
+        }
+        try {
+          await call("tricky_set_hud", { part, enabled: on });
+        } catch (e) {
+          refresh();
+        }
+      });
+    });
+  }
+
+  // ── menu colours: listed once its plugin is in the engine's plugin folder ──
+  if (menuView && !t.menu_installed) {
+    const none = document.createElement("section");
+    none.className = "tricky-card";
+    none.innerHTML = `
+      <div class="tricky-head">
+        <div class="tricky-title"><b>Menu</b><small>SSX 3's menus in fresher colours</small></div>
+      </div>
+      <p class="tricky-note">The menu plugin is not in the engine's plugin folder. It is not published yet.</p>`;
+    pane.append(none);
+  }
+  if (t.menu_installed && menuView) {
+    const menuReady = t.menu_prepared && t.custom_built;
+    const parts = [
+      ["colours", "Colours", "Every colour a little more saturated and brighter"],
+      ["panels", "Panels", "The dark panels behind text in a lighter blue"],
+      ["selection", "Selection", "The selected row in a clear orange instead of brown"],
+      ["rows", "Menu text", "White text really white instead of light grey"],
+      ["graphics", "Pictures", "The big 3, mountain, arrows and icons redrawn four times larger, a sharp logo in the corner"],
+    ];
+    const menu = document.createElement("section");
+    menu.className = "tricky-card" + (t.menu.enabled && menuReady ? " on" : "");
+    menu.innerHTML = `
+      <div class="tricky-head">
+        <div class="tricky-title">
+          <b>Fresh menu</b>
+          <small>SSX 3's menus in fresher colours, with sharper pictures. Needs only the SSX 3 disc.</small>
+        </div>
+        <button class="pill-switch" role="switch" data-menu="enabled" aria-checked="${t.menu.enabled && menuReady}" ${menuReady && idle ? "" : "disabled"} aria-label="Menu colours"><span class="knob"></span></button>
+      </div>
+      <ul class="tricky-parts" data-advanced>
+        ${parts
+          .map(
+            ([key, label, detail]) => `
+        <li>
+          <span class="tricky-mode-text"><b>${label}</b><small>${detail}</small></span>
+          <button class="pill-switch small" role="switch" data-menu="${key}" aria-checked="${!!t.menu[key]}" ${menuReady && idle && t.menu.enabled ? "" : "disabled"} aria-label="${label}"><span class="knob"></span></button>
+        </li>`,
+          )
+          .join("")}
+      </ul>
+      <ul class="tricky-steps">
+        ${step(t.menu_prepared, "Menu files", t.menu_prepared ? "made from your SSX 3 disc" : "not made yet", !t.menu_prepared && idle ? act("menu_prepare", "Prepare") : "")}
+        ${step(t.menu_graphics_built, "Menu pictures", (t.menu_graphics_built ? "redrawn from your disc's textures" : "not redrawn yet") + (t.menu_logo ? ", with your own logo (menu-logo.png)" : ""), idle ? act("menu_graphics", "Redraw") : "")}
+      </ul>`;
+    pane.append(menu);
+    menu.querySelectorAll("[data-menu]").forEach((toggle) => {
+      toggle.addEventListener("click", async () => {
+        const part = toggle.dataset.menu;
+        const on = toggle.getAttribute("aria-checked") !== "true";
+        toggle.setAttribute("aria-checked", String(on));
+        if (part === "enabled") {
+          menu.classList.toggle("on", on);
+          menu.querySelectorAll(".tricky-parts [data-menu]").forEach((b) => (b.disabled = !on));
+        }
+        try {
+          await call("tricky_set_menu", { part, enabled: on });
+        } catch (e) {
+          refresh();
+        }
+      });
+    });
+  }
+
+  // ── the game build and the job: shared by the plugins ──
+  const job = document.createElement("section");
+  job.className = "tricky-job";
+  job.innerHTML = `
+    <ul class="tricky-steps">
+      ${step(t.custom_built, "Game build", t.custom_built ? "ssx3-custom, with the plugins' code" : "the plugins' code is not built yet", t.installed && t.prepared && !t.custom_built && idle ? act("build", "Build") : "")}
+    </ul>
+    ${t.busy ? trickyProgress(t.progress) : ""}
+    ${t.busy ? `<div class="job-actions"><button class="ghost small" data-cancel-job>Cancel</button></div>` : ""}
+    <pre class="tricky-log" ${t.busy ? "" : "data-advanced"}>${escapeHtml(t.log || "no job yet")}</pre>`;
+  pane.append(job);
+  job.querySelector("[data-cancel-job]")?.addEventListener("click", async () => {
+    await call("job_cancel", { kind: "tricky" }).catch(() => {});
+    toast("Tricky job cancelled");
+    refresh();
+  });
+
+  pane.querySelectorAll("[data-act]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const name = button.dataset.act;
+      button.disabled = true;
+      button.textContent = name === "install" ? "Downloading…" : "Working…";
+      try {
+        await call(`tricky_${name}`);
       } catch (e) {
         /* call() already showed the message */
       }
       refresh();
     });
   });
+
+  // Keep the log's scroll position and the focused control across a swap.
+  const focused = document.activeElement?.closest?.(".tricky-pane") ? document.activeElement : null;
+  const focusKey = focused?.dataset.music || focused?.dataset.act || (focused?.classList.contains("pill-switch") ? "switch" : "");
+  el.replaceChildren(pane);
+  const log = pane.querySelector(".tricky-log");
+  if (log) log.scrollTop = log.scrollHeight;
+  if (focusKey) {
+    (focusKey === "switch"
+      ? pane.querySelector(".pill-switch")
+      : pane.querySelector(`[data-music="${focusKey}"], [data-act="${focusKey}"]`)
+    )?.focus();
+  }
   if (t.busy) {
     trickyPoll = setTimeout(() => {
-      if (activeTab === "tricky") refresh();
+      if (pluginView()) refresh();
     }, 1500);
   }
 }
@@ -1170,7 +1701,9 @@ function bindJobCancel(root) {
 function texPacks(packs) {
   const sec = document.createElement("section");
   sec.className = "tex-packs";
-  const shown = packs.filter((p) => p.id !== "hd-upscale");
+  // The HD pack has its own card above; a pack a launcher feature makes
+  // (Xbox prompts, menu pictures) shows at that feature, not here.
+  const shown = packs.filter((p) => p.id !== "hd-upscale" && !p.managed);
   const on = shown.filter((p) => p.enabled).length;
   sec.innerHTML = `
     <div class="tex-packs-head">
@@ -1230,16 +1763,16 @@ function texPack(pack) {
       <div class="tex-pack-title"><b>${escapeHtml(pack.name)}</b><span class="tex-tag">${escapeHtml(tag)}</span></div>
       <button class="pill-switch" role="switch" aria-checked="${pack.enabled}" title="${pack.enabled ? "On" : "Off"}"><span class="knob"></span></button>
     </div>
-    <small class="tex-pack-meta">${escapeHtml(meta)}</small>
+    <small class="tex-pack-meta" data-advanced>${escapeHtml(meta)}</small>
     ${pack.error ? `<small class="tex-error">${escapeHtml(pack.error)}</small>` : ""}
     ${
       pack.conflicts
-        ? `<small class="tex-error">${texNum(pack.conflicts)} ${pack.conflicts === 1 ? "texture overlaps" : "textures overlap"} another active pack - the one higher in the order wins</small>`
+        ? `<small class="tex-error" data-advanced>${texNum(pack.conflicts)} ${pack.conflicts === 1 ? "texture overlaps" : "textures overlap"} another active pack - the one higher in the order wins</small>`
         : ""
     }
     <div class="tex-pack-foot">
       <span class="tex-pack-state">${pack.enabled ? "Active" : "Off"}</span>
-      <div class="tex-pack-tools">
+      <div class="tex-pack-tools" data-advanced>
         ${
           pack.conflicts
             ? `<button class="tex-tool" data-move="up" title="Win overlaps: move up" aria-label="Move up">${texIcon("up", 15)}</button>
@@ -1367,6 +1900,19 @@ function scheduleSave() {
   saveTimer = setTimeout(saveSettings, 350);
 }
 
+/* A launcher-scope field saves through its own command (s2X3's config),
+   not into the engine's settings file. */
+async function saveLauncherField(el) {
+  if (el.dataset.key !== "ui.buttons") return;
+  try {
+    const next = await call("set_buttons", { value: el.value });
+    render(next, true);
+    toast(`Button prompts: ${el.selectedOptions[0]?.textContent ?? el.value}`);
+  } catch (e) {
+    el.value = state.buttons;
+  }
+}
+
 async function saveSettings() {
   // Only what the engine can use is sent; a half-typed value waits.
   // And only what changed: an untouched switch must not be written into
@@ -1386,17 +1932,21 @@ async function saveSettings() {
   lastStateJson = JSON.stringify(next);
   markChanged();
   $("settings-state").textContent = "saved";
-  setTimeout(() => ($("settings-state").textContent = "stored in the engine's cfg"), 1800);
+  setTimeout(() => ($("settings-state").textContent = "F10 opens them in the game too"), 1800);
+}
+
+/* A change still waiting for its save is written now, before the fields
+   are rebuilt (tab, main tab or mode switch). */
+function flushPendingSave() {
+  if (!saveTimer) return;
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  saveSettings().catch(() => {});
 }
 
 function selectTab(id) {
   if (id === activeTab) return;
-  // A change still waiting for its save belongs to the tab being left.
-  if (saveTimer) {
-    clearTimeout(saveTimer);
-    saveTimer = null;
-    saveSettings().catch(() => {});
-  }
+  flushPendingSave();
   activeTab = id;
   localStorage.setItem("settingsTab", id);
   render(state, true);
@@ -1504,6 +2054,7 @@ async function copyDiagnostics() {
    engine logged last. */
 function gameExited(exit) {
   refreshState().catch(() => {});
+  refreshSaves().catch(() => {}); // new records and save data
   if (exit?.ok) {
     toast(`Session ended · ${playTime(exit.seconds)}`);
     return;
@@ -1564,6 +2115,16 @@ async function refreshSaves() {
 }
 
 let cardSelection = null; // selected profile name
+let lastProfiles = [];
+
+/* Show a card's records and make it the target of Export (it does not
+   activate it: the Activate button does). */
+function selectCard(name) {
+  cardSelection = name;
+  recordsCard = name;
+  recordsCourse = null;
+  renderCards(lastProfiles);
+}
 
 function humanDate(unixSecs) {
   if (!unixSecs) return "never";
@@ -1576,8 +2137,170 @@ function humanDate(unixSecs) {
   });
 }
 
+/* The records of one card, below the cards: best times and high scores,
+   who rode them and the medal. The `tricky-records` engine plugin writes
+   them to a file beside the memory card (a line per event and rider), which
+   follows the card through duplicate, backup, export and import. The card
+   shown is the active one until another is picked.
+
+   One row per event with its record; a row opens to every rider that
+   finished it. Filtered by game and, once there are many, by a search. */
+let recordsCard = null;
+let recordsGame = "all";
+let recordsCourse = new URLSearchParams(location.search).get("records");
+let recordsFind = "";
+const ordinal = (n) => n + (n % 100 >= 11 && n % 100 <= 13 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th");
+const GAMES = { ssx3: "SSX 3", tricky: "Tricky" };
+const MEDALS = { 1: "gold", 2: "silver", 3: "bronze" };
+const medal = (place) =>
+  MEDALS[place] ? `<i class="medal ${MEDALS[place]}" title="${MEDALS[place]} medal: best place ${ordinal(place)}"></i>` : "";
+
+/* A card's lines by event: the record is the best of an event's riders. */
+function recordEvents(records) {
+  const events = new Map();
+  for (const r of records) {
+    const e = events.get(r.event) || {
+      event: r.event,
+      game: r.game || "tricky",
+      kind: r.kind === "freestyle" ? "freestyle" : "race",
+      name: r.name,
+      discipline: r.discipline || (r.kind === "freestyle" ? "Freestyle" : "Race"),
+      riders: [],
+      runs: 0,
+      last: 0,
+      place: null,
+    };
+    e.riders.push(r);
+    e.runs += r.runs || 0;
+    e.last = Math.max(e.last, r.last || 0);
+    if (r.place != null && (e.place == null || r.place < e.place)) e.place = r.place;
+    events.set(r.event, e);
+  }
+  for (const e of events.values()) {
+    const better = (a, b) =>
+      e.kind === "race" ? (a.time_ms ?? Infinity) - (b.time_ms ?? Infinity) : (b.score ?? -1) - (a.score ?? -1);
+    e.riders.sort(better);
+    e.best = e.riders[0];
+  }
+  return [...events.values()];
+}
+
+const recordValue = (e, r) =>
+  e.kind === "race" ? (r.time ? escapeHtml(r.time) : "–") : r.score != null ? r.score.toLocaleString("en-US") : "–";
+
+function renderRecords(profiles) {
+  const section = $("records");
+  const withRecords = profiles.filter((p) => (p.records || []).length);
+  const active = profiles.find((p) => p.active);
+  const shown =
+    profiles.find((p) => p.name === recordsCard) || (active?.records?.length ? active : withRecords[0]) || active;
+  // Nothing to show and nothing to explain: no card at all.
+  section.hidden = !shown;
+  if (!shown) return;
+  recordsCard = shown.name;
+  const again = () => renderRecords(profiles);
+
+  const picks = $("records-cards");
+  picks.innerHTML =
+    withRecords.length > 1 || (withRecords.length === 1 && withRecords[0].name !== shown.name)
+      ? withRecords
+          .concat(withRecords.includes(shown) ? [] : [shown])
+          .map(
+            (p) =>
+              `<button class="records-card ${p.name === shown.name ? "on" : ""}" data-card="${escapeAttr(p.name)}">${escapeHtml(p.name)}</button>`,
+          )
+          .join("")
+      : `<span class="records-of">${escapeHtml(shown.name)}</span>`;
+  picks.querySelectorAll("[data-card]").forEach((b) =>
+    b.addEventListener("click", () => {
+      recordsCard = b.dataset.card;
+      recordsCourse = null;
+      again();
+    }),
+  );
+
+  const body = $("records-body");
+  const events = recordEvents(shown.records || []);
+  if (!events.length) {
+    body.innerHTML = `<p class="records-empty">No records on this card yet. Finish an event: its best time or high score, who rode it and the medal are kept here, beside the card.</p>`;
+    return;
+  }
+  const games = [...new Set(events.map((e) => e.game))].sort((a, b) =>
+    a === "ssx3" ? -1 : b === "ssx3" ? 1 : a.localeCompare(b),
+  );
+  if (recordsGame !== "all" && !games.includes(recordsGame)) recordsGame = "all";
+  const inGame = events.filter((e) => recordsGame === "all" || e.game === recordsGame);
+  // The list of courses is the picker: a row opens to its riders. A search
+  // field narrows the list once there are many.
+  const needle = recordsFind.trim().toLowerCase();
+  const listed = inGame
+    .filter((e) => !needle || `${e.name} ${e.discipline}`.toLowerCase().includes(needle))
+    .sort((a, b) => b.last - a.last);
+  const medals = [1, 2, 3].map((p) => inGame.filter((e) => e.place === p).length);
+
+  const filter = `
+    <div class="records-filter">
+      ${
+        games.length > 1
+          ? `<div class="records-games">${["all", ...games]
+              .map(
+                (g) =>
+                  `<button class="records-card ${g === recordsGame ? "on" : ""}" data-game="${escapeAttr(g)}">${g === "all" ? "All" : escapeHtml(GAMES[g] || g)}</button>`,
+              )
+              .join("")}</div>`
+          : ""
+      }
+      ${inGame.length > 6 || needle ? `<input id="records-find" type="search" placeholder="Find a course" value="${escapeAttr(recordsFind)}" spellcheck="false" />` : `<span class="records-gap"></span>`}
+      <span class="records-medals" title="Medals on the courses shown">
+        ${medals.map((n, i) => `<i class="medal ${MEDALS[i + 1]}"></i>${n}`).join(" ")}
+      </span>
+    </div>`;
+
+  // One row per event: medal, course, the best run's rider, the record.
+  // Other riders who finished it are named under the rider.
+  const row = (e) => {
+    const others = e.riders.filter((r) => r.rider && r.rider !== e.best.rider);
+    const also = others.length
+      ? `<small title="${escapeAttr(others.map((r) => `${r.rider}: ${recordValue(e, r)}`).join("\n"))}">+ ${others
+          .slice(0, 2)
+          .map((r) => escapeHtml(r.rider))
+          .join(", ")}${others.length > 2 ? ` +${others.length - 2}` : ""}</small>`
+      : "";
+    return `<tr class="records-row">
+      <td class="records-medal">${medal(e.place) || `<i class="medal none" title="No medal"></i>`}</td>
+      <td><b>${escapeHtml(e.name)}</b><small>${escapeHtml(e.discipline)}${recordsGame === "all" && games.length > 1 ? " · " + escapeHtml(GAMES[e.game] || e.game) : ""}</small></td>
+      <td class="records-rider"><b>${e.best.rider ? escapeHtml(e.best.rider) : `<span class="none">rider not recorded</span>`}</b>${also}</td>
+      <td><b>${recordValue(e, e.best)}</b><small>${e.runs} ${e.runs === 1 ? "run" : "runs"}</small></td>
+    </tr>`;
+  };
+
+  body.innerHTML =
+    filter +
+    (listed.length
+      ? `<table class="records-table">${listed.map(row).join("")}</table>`
+      : `<p class="records-empty">No course matches “${escapeHtml(recordsFind)}”.</p>`) +
+    `<p class="records-note">Runs since the records plugin is in the game. A medal is the best place: 1st, 2nd or 3rd.</p>`;
+  body.querySelectorAll("[data-game]").forEach((b) =>
+    b.addEventListener("click", () => {
+      recordsGame = b.dataset.game;
+      again();
+    }),
+  );
+  body.querySelector("#records-find")?.addEventListener("input", (e) => {
+    recordsFind = e.target.value;
+    again();
+    const field = $("records-find");
+    field?.focus();
+    field?.setSelectionRange(recordsFind.length, recordsFind.length);
+  });
+}
+
 function renderCards(profiles) {
+  lastProfiles = profiles || [];
   const list = $("card-list");
+  const on = (profiles || []).find((p) => p.active);
+  dockCard = on ? { name: on.name, records: new Set((on.records || []).map((r) => r.event)).size } : { name: "", records: 0 };
+  renderDockCard();
   if (!profiles?.length) {
     list.innerHTML = `<p class="muted">no save profiles yet</p>`;
     return;
@@ -1589,6 +2312,14 @@ function renderCards(profiles) {
             .map((s) => `<small>${escapeHtml(s.name)} · ${human(s.bytes)}</small>`)
             .join("")
         : `<small class="muted">${p.exists ? "empty card" : "blank — the game formats it on first play"}</small>`;
+      // Best times and high scores of Tricky courses: the engine keeps them
+      // off the card, a plugin writes them beside it.
+      const records = (p.records || []).length
+        ? (() => {
+            const n = new Set(p.records.map((r) => r.event)).size;
+            return `<button class="card-records-link" data-records title="Show this card's records">${n} ${n === 1 ? "record" : "records"}</button>`;
+          })()
+        : "";
       return `<div class="card-row ${p.active ? "active" : ""} ${cardSelection === p.name ? "selected" : ""}" data-name="${escapeAttr(p.name)}">
         <button class="card-activate" title="Play on this card">
           <b>${escapeHtml(p.name)}</b>
@@ -1600,6 +2331,7 @@ function renderCards(profiles) {
           <small>${p.data_bytes ? human(p.data_bytes) + " save data" : ""}</small>
         </div>
         <div class="card-saves">${saves}</div>
+        ${records}
         <div class="card-tools">
           <button class="card-tool" data-tool="duplicate" title="Duplicate">
             <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 1h8a2 2 0 0 1 2 2v8h-2V3H5zM3 5h8a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg>
@@ -1617,7 +2349,14 @@ function renderCards(profiles) {
       </div>`;
     })
     .join("");
+  renderRecords(profiles);
   list.querySelectorAll(".card-row").forEach((row) => {
+    row.querySelector("[data-records]")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      recordsCard = row.dataset.name;
+      renderRecords(profiles);
+      $("records").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
     row.querySelector(".card-activate").addEventListener("click", async () => {
       try {
         renderCards(await call("card_activate", { name: row.dataset.name }));
@@ -1626,10 +2365,7 @@ function renderCards(profiles) {
         toast(String(e), true);
       }
     });
-    row.addEventListener("click", () => {
-      cardSelection = row.dataset.name;
-      renderCards(profiles);
-    });
+    row.addEventListener("click", () => selectCard(row.dataset.name));
     row.querySelectorAll(".card-tool").forEach((btn) => {
       btn.addEventListener("click", async (e) => {
         e.stopPropagation();
@@ -1745,7 +2481,7 @@ async function checkPreflight(force = false) {
 }
 
 /* Follow the running install/build. `update` marks an engine update started
-   from the rig: its outcome is reported there and by toast. */
+   from Setup: its outcome is reported there and by toast. */
 async function pollBuild({ update = false } = {}) {
   buildBusy = true;
   $("setup-log").hidden = false;
@@ -1806,7 +2542,7 @@ async function pollBuild({ update = false } = {}) {
 }
 
 /* Ask the engine repository whether the checkout is behind and show it in
-   the rig (and in the setup card). Returns the answer, or null on failure. */
+   Setup (and in the setup card). Returns the answer, or null on failure. */
 async function checkEngineUpdate() {
   if (!state || state.binary.state !== "ready" || forcedSetup()) {
     $("rig-update").hidden = true;
@@ -1823,11 +2559,18 @@ async function checkEngineUpdate() {
     // What an update brings, before it is started.
     const log = $("rig-changelog");
     log.hidden = !(u.available && u.commits?.length);
+    const count = u.behind || u.commits?.length || 0;
+    const pill = $("rig-update-pill");
+    pill.hidden = !u.available;
+    pill.textContent = `${count} ${count === 1 ? "update" : "updates"}`;
     if (!log.hidden) {
-      log.querySelector("summary").textContent = `What's new (${u.behind || u.commits.length})`;
-      log.querySelector("ul").innerHTML =
-        u.commits.map((c) => `<li>${escapeHtml(c)}</li>`).join("") +
-        (u.behind > u.commits.length ? `<li class="muted">… and ${u.behind - u.commits.length} more</li>` : "");
+      // the three newest; the rest as a count
+      const rest = count - Math.min(3, u.commits.length);
+      log.innerHTML =
+        u.commits
+          .slice(0, 3)
+          .map((c) => `<li>${escapeHtml(c)}</li>`)
+          .join("") + (rest > 0 ? `<li class="muted">… ${rest} more</li>` : "");
     }
     const back = $("rig-rollback");
     back.hidden = !u.rollback;
@@ -1845,7 +2588,7 @@ async function checkEngineUpdate() {
   }
 }
 
-/* Rig button: check again, then pull and rebuild when the engine moved. */
+/* Setup button: check again, then pull and rebuild when the engine moved. */
 async function updateEngineFromRig() {
   if (buildBusy) return;
   const btn = $("rig-update-btn");
@@ -1920,6 +2663,8 @@ function bind() {
     }
   };
   $("browse-iso").addEventListener("click", chooseIsoFlow);
+  $("rig-change-disc").addEventListener("click", chooseIsoFlow);
+  $("rig-tricky-change").addEventListener("click", chooseTrickyIso);
   $("drop").addEventListener("click", (e) => {
     // the DuckDuckGo link and the browse button handle themselves
     if (e.target.closest("a") || e.target.closest("#browse-iso")) return;
@@ -1978,7 +2723,7 @@ function bind() {
     if (file) {
       const path = file.path || file.name;
       if (path) {
-        if (activeTab === "tricky") setTrickyIso(path);
+        if (dropIsTricky(e.clientX, e.clientY)) setTrickyIso(path);
         else setIso(path);
       }
     }
@@ -1991,8 +2736,10 @@ function bind() {
     ev.listen("tauri://drag-drop", (e) => {
       over(false);
       const path = e.payload?.paths?.[0];
+      const at = e.payload?.position;
+      const dpr = window.devicePixelRatio || 1;
       if (path) {
-        if (activeTab === "tricky") setTrickyIso(path);
+        if (at && dropIsTricky(at.x / dpr, at.y / dpr)) setTrickyIso(path);
         else setIso(path);
       }
     });
@@ -2144,6 +2891,12 @@ function bind() {
       call("state").then((next) => render(next, true));
       return;
     }
+    // Ctrl+1…5: the main tabs
+    if (e.ctrlKey && !e.shiftKey && !e.altKey && /^[1-5]$/.test(e.key) && !dialogOpen()) {
+      e.preventDefault();
+      selectMain(MAIN_TABS[Number(e.key) - 1]);
+      return;
+    }
     // Enter starts the game from anywhere that has no use for the key.
     const tag = document.activeElement?.tagName;
     if (e.key === "Enter" && !e.repeat && !dialogOpen() && !["INPUT", "TEXTAREA", "SELECT", "BUTTON", "SUMMARY", "A"].includes(tag)) {
@@ -2151,11 +2904,39 @@ function bind() {
     }
   });
 
+  bindShell();
   bindGamepad();
 }
 
+/* One main tab along (LB/RB, Ctrl+1…5 picks one directly). */
+function stepMain(by) {
+  const i = MAIN_TABS.indexOf(activeMain);
+  selectMain(MAIN_TABS[(i + by + MAIN_TABS.length) % MAIN_TABS.length]);
+  document.querySelector(`.main-tab[data-main="${activeMain}"]`)?.focus();
+}
+
+/* LT/RT: the Settings sections, or the board's Top and Base. */
+function stepSection(by) {
+  if (activeMain === "settings" && shellReady()) {
+    const tabs = visibleSubTabs(uiMode());
+    const i = Math.max(0, tabs.indexOf(activeTab));
+    selectTab(tabs[(i + by + tabs.length) % tabs.length]);
+    document.querySelector(".tab.active")?.focus();
+  } else if (activeMain === "boards") {
+    document.querySelector(`.bd-editor [data-face="${by < 0 ? "top" : "base"}"]`)?.click();
+  }
+}
+
+/* Y: the focused setting's explanation (again: closes it). */
+function toggleFocusedInfo() {
+  if (closePopover()) return;
+  const btn = document.activeElement?.closest?.(".field")?.querySelector(".info-btn");
+  if (btn) openPopoverFor(btn, false);
+}
+
 /* The pad drives the launcher like the footer says: d-pad or left stick
-   moves the focus, A presses, B goes back, LB/RB change the tab. Only while
+   moves the focus, A presses, B goes back, LB/RB change the main tab, LT/RT
+   the section, Y explains the focused setting. Only while
    the launcher is the window in front and no game is running: the pad
    belongs to the game then. */
 function bindGamepad() {
@@ -2197,11 +2978,6 @@ function bindGamepad() {
       best.scrollIntoView({ block: "nearest" });
     }
   };
-  const stepTab = (by) => {
-    const i = TABS.indexOf(activeTab);
-    selectTab(TABS[(i + by + TABS.length) % TABS.length]);
-    document.querySelector(".tab.active")?.focus();
-  };
   const actions = {
     0: () => {
       // A
@@ -2216,13 +2992,17 @@ function bindGamepad() {
     },
     1: () => {
       // B
+      if (closePopover()) return;
       if (dialogOpen()) $("dialog")._close?.();
       else if (document.querySelector(".menu:not([hidden])"))
         document.querySelectorAll(".menu").forEach((m) => (m.hidden = true));
       else document.activeElement?.blur?.();
     },
-    4: () => !dialogOpen() && stepTab(-1),
-    5: () => !dialogOpen() && stepTab(1),
+    3: () => !dialogOpen() && toggleFocusedInfo(),
+    4: () => !dialogOpen() && stepMain(-1),
+    5: () => !dialogOpen() && stepMain(1),
+    6: () => !dialogOpen() && stepSection(-1),
+    7: () => !dialogOpen() && stepSection(1),
     12: () => move(0, -1),
     13: () => move(0, 1),
     14: () => move(-1, 0),

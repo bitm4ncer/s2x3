@@ -35,35 +35,31 @@
               fill="#ffffff" stroke="url(#wordmark-orange)" stroke-width="8"
               paint-order="stroke" letter-spacing="1">s2X3</text>
           </svg>
-          <p>SSX3 PS2 DECOMP LAUNCHER</p>
-          <p class="brand-meta">PLAYSTATION 2 &middot; USA ISO &middot; RUST PORT</p>
         </div>
       </div>
-      <div class="chips">
+      <nav class="main-tabs" id="main-tabs" role="tablist" aria-label="Launcher">
+        <button class="main-tab" data-main="rig" role="tab">Setup</button>
+        <button class="main-tab" data-main="settings" role="tab">Settings</button>
+        <button class="main-tab" data-main="tricky" role="tab">Tricky</button>
+        <button class="main-tab" data-main="saves" role="tab">Saves</button>
+        <button class="main-tab" data-main="boards" role="tab">Boards</button>
+      </nav>
+      <div class="top-right">
         <button class="chip update-chip" id="launcher-update" hidden></button>
-        <div class="chip" id="chip-engine">
-          <span class="dot"></span>
-          <span class="k">ENGINE</span>
-          <span class="v">checking</span>
+        <div class="status">
+          <span class="stat" id="chip-engine"><span class="dot"></span><span class="v">checking</span></span>
+          <span class="stat" id="chip-disc"><span class="dot"></span><span class="v">checking</span></span>
         </div>
-        <div class="chip" id="chip-disc">
-          <span class="dot"></span>
-          <span class="k">DISC</span>
-          <span class="v">checking</span>
+        <div class="mode-switch" role="group" aria-label="How much to show">
+          <button data-mode="minimal" title="The settings you need to play">Minimal</button>
+          <button data-mode="advanced" title="Every setting">Advanced</button>
         </div>
       </div>
     </header>
 
     <main>
-      <section class="hero">
-        <div class="hero-tags">
-          <span>60 to 240 Hz</span>
-          <span>Widescreen</span>
-          <span>HD textures</span>
-          <span>Plugins</span>
-        </div>
-      </section>
 
+      <section class="view" data-view="rig" hidden>
       <section class="setup" id="setup" hidden>
         <div class="drop" id="drop">
           <div class="drop-badge" id="drop-badge">ISO</div>
@@ -98,39 +94,31 @@
         </div>
       </section>
 
-      <div class="grid" id="grid">
-        <section class="card settings" id="settings-card">
-          <div class="card-head">
-            <h3>Session settings</h3>
-            <span class="muted" id="settings-state">stored in the engine's cfg</span>
-          </div>
-          <div class="tabs" id="tabs"></div>
-          <div class="fields" id="fields"></div>
-        </section>
-
-        <aside class="card side">
-          <div class="card-head"><h3>Rig</h3></div>
-          <dl class="rig">
-            <div><dt>Region</dt><dd>USA &middot; SLUS_207.72</dd></div>
-            <div><dt>Engine</dt><dd id="rig-engine">not set</dd></div>
-            <div class="rig-action" id="rig-update" hidden>
-              <dt>Build</dt>
-              <dd id="rig-update-note">checking…</dd>
-              <button id="rig-update-btn" class="ghost small">Update</button>
-              <button id="rig-build-cancel" class="ghost small" hidden>Cancel</button>
-              <button id="rig-rollback" class="ghost small" hidden>Previous build</button>
-              <details class="rig-changelog" id="rig-changelog" hidden>
-                <summary>What's new</summary>
-                <ul></ul>
-              </details>
-            </div>
-            <div><dt>Disc</dt><dd id="rig-disc">not set</dd></div>
-            <div><dt>Saves</dt><dd id="rig-saves">not set</dd></div>
-            <div><dt>Played</dt><dd id="rig-played">not yet</dd></div>
-          </dl>
-
-          <details class="paths">
-            <summary>Change paths</summary>
+        <div class="rig-grid">
+          <div class="rig-col">
+            <section class="card rig-box" id="rig-disc-box">
+              <div class="card-head"><h3>ssx 3 disc</h3><span class="rig-pill" id="rig-disc-pill">checking</span></div>
+              <dl class="rig">
+                <div><dt>Disc</dt><dd id="rig-disc">not set</dd></div>
+                <div><dt>Saves</dt><dd id="rig-saves">not set</dd></div>
+              </dl>
+              <div class="rig-actions"><button class="ghost small" id="rig-change-disc">Change disc…</button></div>
+            </section>
+            <section class="card rig-box" id="rig-tricky-box">
+              <div class="card-head"><h3>ssx tricky disc</h3><span class="rig-pill" id="rig-tricky-pill">checking</span></div>
+              <dl class="rig">
+                <div><dt>Disc</dt><dd id="rig-tricky-disc">not set</dd></div>
+                <div><dt>Used by</dt><dd>Tricky courses, music, HUD</dd></div>
+              </dl>
+              <div class="rig-actions"><button class="ghost small" id="rig-tricky-change">Change disc…</button></div>
+            </section>
+            <section class="card rig-box rig-paths" data-advanced>
+              <div class="card-head"><h3>paths</h3><span class="adv-tag">Advanced</span></div>
+              <dl class="rig">
+                <div><dt>Engine</dt><dd id="rig-engine">not set</dd></div>
+              </dl>
+              <details class="paths-edit paths">
+                <summary>Change paths…</summary>
             <label>Engine folder
               <span class="path-row">
                 <input id="path-engine" type="text" spellcheck="false" />
@@ -153,13 +141,82 @@
             <button id="save-paths" class="ghost">Apply paths</button>
             <button id="build-engine" class="ghost">Build engine</button>
             <button id="open-saves" class="ghost">Open saves folder</button>
+              </details>
+            </section>
+          </div>
+          <div class="rig-col">
+            <section class="card rig-box" id="rig-engine-box">
+              <div class="card-head"><h3>engine</h3><span class="rig-pill due" id="rig-update-pill" hidden></span></div>
+              <dl class="rig">
+                <div><dt>Build</dt><dd id="rig-update-note">checking…</dd></div>
+                <div><dt>Played</dt><dd id="rig-played">not yet</dd></div>
+              </dl>
+              <ul class="rig-news" id="rig-changelog" hidden></ul>
+              <div class="rig-actions" id="rig-update" hidden>
+                <button id="rig-update-btn" class="ghost small">Update engine</button>
+                <button id="rig-build-cancel" class="ghost small" hidden>Cancel</button>
+                <button id="rig-rollback" class="ghost small" hidden>Previous build</button>
+              </div>
+              <div class="caps" id="caps" hidden></div>
+            </section>
+            <section class="card rig-box log-card" data-advanced>
+              <div class="card-head"><h3>engine log</h3><span class="adv-tag">Advanced</span></div>
+          <details class="logbox" id="logbox">
+            <summary>Engine log</summary>
+            <pre id="log">no log yet</pre>
+            <div class="log-actions">
+              <button id="refresh-log" class="ghost small">Refresh</button>
+              <button id="log-previous" class="ghost small">Previous session</button>
+              <button id="copy-diagnostics" class="ghost small">Copy diagnostics</button>
+            </div>
           </details>
+            </section>
+          </div>
+        </div>
+          <p class="legal">
+            Unofficial fan project. Not affiliated with Electronic Arts.
+            SSX is a trademark of EA.
+          </p>
+      </section>
 
-          <div class="caps" id="caps"></div>
+      <section class="view" data-view="settings" hidden>
+        <div class="needs-setup" hidden>
+          <p>Set up the engine and disc in Setup first.</p>
+          <button class="ghost" data-goto="rig">Open Setup</button>
+        </div>
+        <section class="card settings" id="settings-card">
+          <div class="card-head">
+            <h3>Settings</h3>
+            <span class="muted" id="settings-state">F10 opens them in the game too</span>
+          </div>
+          <div class="tabs" id="tabs"></div>
+          <div class="fields" id="fields"></div>
+        </section>
+      </section>
 
+      <section class="view" data-view="tricky" hidden>
+        <div class="needs-setup" hidden>
+          <p>Set up the engine and disc in Setup first.</p>
+          <button class="ghost" data-goto="rig">Open Setup</button>
+        </div>
+        <section class="card tricky-main">
+          <div class="card-head">
+            <h3>SSX Tricky</h3>
+          </div>
+          <div id="tricky-host"></div>
+        </section>
+      </section>
+
+      <section class="view" data-view="saves" hidden>
+        <div class="needs-setup" hidden>
+          <p>Set up the engine and disc in Setup first.</p>
+          <button class="ghost" data-goto="rig">Open Setup</button>
+        </div>
+        <div class="saves-grid">
+          <section class="card side" id="saves-card">
           <div class="saves">
             <div class="saves-title">
-              <h4>Save game</h4>
+              <h4>Memory cards</h4>
               <div class="menu-wrap">
                 <button id="card-export" class="ghost small has-icon">
                   <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1l4.5 4.5L11 7 9 5v4H7V5L5 7 3.5 5.5zM1 11h2v2h10v-2h2v3a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z"/></svg>
@@ -188,26 +245,31 @@
               <p id="saves-info" class="muted">checking…</p>
             </div>
           </div>
-
-          <details class="logbox" id="logbox">
-            <summary>Engine log</summary>
-            <pre id="log">no log yet</pre>
-            <div class="log-actions">
-              <button id="refresh-log" class="ghost small">Refresh</button>
-              <button id="log-previous" class="ghost small">Previous session</button>
-              <button id="copy-diagnostics" class="ghost small">Copy diagnostics</button>
+          </section>
+          <section class="card side" id="records-card">
+          <div class="saves records" id="records" hidden>
+            <div class="saves-title">
+              <h4>Records</h4>
+              <div class="records-cards" id="records-cards"></div>
             </div>
-          </details>
-          <p class="legal">
-            Unofficial fan project. Not affiliated with Electronic Arts.
-            SSX is a trademark of EA.
-          </p>
-        </aside>
-      </div>
+            <div id="records-body"></div>
+          </div>
+          </section>
+        </div>
+      </section>
+
+      <section class="view" data-view="boards" hidden>
+        <div class="needs-setup" hidden>
+          <p>Set up the engine and disc in Setup first.</p>
+          <button class="ghost" data-goto="rig">Open Setup</button>
+        </div>
+        <div id="boards-host"></div>
+      </section>
     </main>
 
     <footer class="dock">
       <div class="hints" id="hints"></div>
+      <button class="dock-card" id="dock-card" hidden title="Open Saves"><span class="k">Save game</span><span class="v"></span></button>
       <div class="play-group menu-wrap">
         <button class="play-more" id="play-more" aria-label="More ways to play" title="More ways to play" hidden>
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>
@@ -225,6 +287,10 @@
 
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <div class="dialog-back" id="dialog" hidden></div>
+    <script src="logic.js"></script>
+    <script src="popover.js"></script>
+    <script src="boards.js"></script>
+    <script src="shell.js"></script>
     <script src="main.js"></script>
   </body>
 </html>

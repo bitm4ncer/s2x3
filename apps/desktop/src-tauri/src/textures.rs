@@ -27,6 +27,9 @@ pub struct TexturePackDto {
     pub enabled: bool,
     pub error: Option<String>,
     pub conflicts: usize,
+    /// Made and switched by a launcher feature (Controls, Menu): shown
+    /// there, not in the pack list.
+    pub managed: bool,
     /// 1–2 example images from the pack's `preview/` folder, if any.
     pub previews: Vec<String>,
 }
@@ -58,6 +61,7 @@ fn dto_from(e: &PackEntry, enabled: Option<bool>, conflicts: usize) -> TexturePa
         enabled: enabled.unwrap_or(false),
         error: e.error.clone(),
         conflicts,
+        managed: s2x3_core::textures::MANAGED_PACKS.contains(&e.id.as_str()),
         previews,
     }
 }
@@ -564,6 +568,14 @@ author = \"s2x3\"
 version = \"1.0.0\"
 kind = \"own-art\"
 ";
+
+    #[test]
+    fn managed_packs_are_marked() {
+        let own = dto_from(&entry_with("xbox-buttons", None, 2), Some(true), 0);
+        let mine = dto_from(&entry_with("my-pack", None, 2), Some(true), 0);
+        assert!(own.managed);
+        assert!(!mine.managed);
+    }
 
     fn entry_with(id: &str, err: Option<&str>, count: usize) -> s2x3_core::textures::PackEntry {
         s2x3_core::textures::PackEntry {

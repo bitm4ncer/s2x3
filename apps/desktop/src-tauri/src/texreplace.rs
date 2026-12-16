@@ -87,16 +87,26 @@ fn glyph_image(letter: char) -> anyhow::Result<image::RgbaImage> {
 /// True when nothing is left to do: every dump texture has been seen by a
 /// patch run (the marker holds the dump's file count at patch time).
 pub fn complete(dump_dir: &Path, out_dir: &Path) -> bool {
-    let marker = out_dir.parent().unwrap_or(out_dir).join(".patched");
-    let stored = std::fs::read_to_string(marker).unwrap_or_default();
     let now = std::fs::read_dir(dump_dir)
         .map(|d| d.count())
         .unwrap_or(usize::MAX);
-    stored
-        .trim()
-        .parse::<usize>()
-        .map(|n| n >= now)
-        .unwrap_or(false)
+    current_marker(out_dir).is_some_and(|n| n >= now)
+}
+
+/// Raised when the glyph art or its placement changes: a pack written with
+/// an older version is written again (`.patched` holds `v<N> <count>`).
+const GLYPH_VERSION: u32 = 2;
+
+/// The dump's file count stored by the last patch run, if that run used the
+/// current [`GLYPH_VERSION`].
+fn current_marker(out_dir: &Path) -> Option<usize> {
+    let marker = out_dir.parent().unwrap_or(out_dir).join(".patched");
+    let stored = std::fs::read_to_string(marker).ok()?;
+    let (version, count) = stored.trim().split_once(' ')?;
+    if version != format!("v{GLYPH_VERSION}") {
+        return None;
+    }
+    count.parse().ok()
 }
 
 /// True when the dump has texture sheets at all.
@@ -158,6 +168,8 @@ fn controller_rect_is_a_photo(atlas: &image::RgbaImage) -> bool {
 /// controller drawing. Returns how many sheets were written.
 pub fn patch(dump_dir: &Path, out_dir: &Path) -> anyhow::Result<usize> {
     std::fs::create_dir_all(out_dir)?;
+    // files from an older glyph version are written again
+    let fresh = current_marker(out_dir).is_some();
     let mut written = 0;
     for entry in std::fs::read_dir(dump_dir)?.flatten() {
         let src = entry.path();
@@ -168,7 +180,7 @@ pub fn patch(dump_dir: &Path, out_dir: &Path) -> anyhow::Result<usize> {
             continue;
         }
         let dst = out_dir.join(src.file_name().unwrap());
-        if dst.is_file() {
+        if fresh && dst.is_file() {
             continue;
         }
         let Ok(atlas) = image::open(&src) else {
@@ -187,7 +199,7 @@ pub fn patch(dump_dir: &Path, out_dir: &Path) -> anyhow::Result<usize> {
     // the texture files: the pack listing expects only engine-hash names.
     let count = std::fs::read_dir(dump_dir)?.count();
     let marker = out_dir.parent().unwrap_or(out_dir).join(".patched");
-    let _ = std::fs::write(marker, count.to_string());
+    let _ = std::fs::write(marker, format!("v{GLYPH_VERSION} {count}"));
     Ok(written)
 }
 
@@ -202,8 +214,17 @@ fn patch_atlas(atlas: &image::RgbaImage) -> anyhow::Result<image::RgbaImage> {
                 out.put_pixel(x, y, image::Rgba([0, 0, 0, 0]));
             }
         }
-        let glyph = image::imageops::resize(&glyph_image(letter)?, w, h, FilterType::Lanczos3);
-        image::imageops::overlay(&mut out, &glyph, x0 as i64, y0 as i64);
+        // Contained and centred one texel inside the slot: the game cuts
+        // the slot's outer texels when it draws a prompt.
+        let art = glyph_image(letter)?;
+        let room = (w.min(h) - 2) as f32;
+        let scale = (room / art.width() as f32).min(room / art.height() as f32);
+        let gw = (art.width() as f32 * scale).round().max(1.0) as u32;
+        let gh = (art.height() as f32 * scale).round().max(1.0) as u32;
+        let glyph = image::imageops::resize(&art, gw, gh, FilterType::Lanczos3);
+        let ox = x0 as i64 + ((w - gw) / 2) as i64;
+        let oy = y0 as i64 + ((h - gh) / 2) as i64;
+        image::imageops::overlay(&mut out, &glyph, ox, oy);
     }
     // The shoulder boxes: same treatment, Xbox box art instead of glyphs.
     for ((x0, y0, x1, y1), _, art) in SHOULDERS {
@@ -243,6 +264,38 @@ fn patch_atlas(atlas: &image::RgbaImage) -> anyhow::Result<image::RgbaImage> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn glyphs_keep_a_clear_edge_in_their_slot() {
+        // The game draws a slot with its outer texels cut: a ring that
+        // touches the slot's edge shows flattened on top and at the sides.
+        let atlas = image::RgbaImage::new(256, 256);
+        let patched = patch_atlas(&atlas).unwrap();
+        for (x0, y0, x1, y1, letter) in SLOTS {
+            for y in y0..=y1 {
+                for x in x0..=x1 {
+                    if x == x0 || x == x1 || y == y0 || y == y1 {
+                        let a = patched.get_pixel(x, y)[3];
+                        assert!(a < 32, "letter {letter}: edge texel {x},{y} has alpha {a}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn an_older_glyph_version_is_not_complete() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dump = tmp.path().join("dump");
+        let out = tmp.path().join("pack").join("textures");
+        std::fs::create_dir_all(&dump).unwrap();
+        std::fs::create_dir_all(&out).unwrap();
+        // a marker from before the versioned glyphs: just the dump's count
+        std::fs::write(tmp.path().join("pack").join(".patched"), "0").unwrap();
+        assert!(!complete(&dump, &out));
+        patch(&dump, &out).unwrap();
+        assert!(complete(&dump, &out));
+    }
 
     #[test]
     fn patches_a_synthetic_atlas() {

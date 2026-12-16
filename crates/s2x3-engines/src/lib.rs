@@ -3,8 +3,10 @@
 mod ps2;
 
 pub use ps2::{
-    backup_memcard, backups_dir, card_backups, iso_missing_bytes, iso_serial, iso_serial_cached,
-    shell_command, Ps2Rust, CARD_BACKUPS, SETUP_AND_BUILD,
+    backup_memcard, backups_dir, card_backups, engine_cache_root, iso_missing_bytes, iso_serial,
+    iso_serial_cached, menu_variants_dir, plugin_env, shell_command, tricky_plugin_dir, Ps2Rust,
+    TrickyPlugins, BOARDS_PLUGIN, CARD_BACKUPS, COURSES_PLUGIN, HUD_PLUGIN, MENU_PLUGIN,
+    MUSIC_PLUGIN, RECORDS_PLUGIN, SETUP_AND_BUILD,
 };
 
 use s2x3_core::{Config, EngineAdapter};

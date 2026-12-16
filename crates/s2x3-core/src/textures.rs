@@ -712,10 +712,22 @@ pub fn merge(
     enabled: &BTreeMap<String, bool>,
     priority: &[String],
 ) -> Result<MergeReport> {
-    // Enabled, installed packs in application order.
+    // Enabled, installed packs in application order. The launcher's own
+    // packs come first: they follow settings the player chose (Button
+    // prompts, menu pictures), and an older copy in another pack must not
+    // cover them.
     let entries = list(packs_dir);
     let mut order: Vec<&PackEntry> = Vec::new();
-    for id in priority {
+    let managed = MANAGED_PACKS.iter().map(|m| m.to_string());
+    let priority: Vec<String> = managed
+        .chain(
+            priority
+                .iter()
+                .filter(|p| !MANAGED_PACKS.contains(&p.as_str()))
+                .cloned(),
+        )
+        .collect();
+    for id in &priority {
         if enabled.get(id).copied().unwrap_or(false) {
             if let Some(e) = entries.iter().filter(|e| e.id == *id).next() {
                 order.push(e);
@@ -830,6 +842,117 @@ pub fn enable_and_merge(config: &mut crate::Config, id: &str) -> Result<MergeRep
     )
 }
 
+/// The pack of the menus' redrawn pictures, made by the `fresh-menu`
+/// plugin's tool from the texture dump (derived from the disc: local only).
+pub const MENU_PACK: &str = "fresh-menu-graphics";
+/// Packs a launcher feature makes and switches itself: shown at that feature
+/// (Controls, Menu), not in the list of texture packs.
+pub const MANAGED_PACKS: [&str; 2] = ["xbox-buttons", MENU_PACK];
+/// The player's own picture for the menus' corner logo, in the textures
+/// folder. Used when it is there.
+pub const MENU_LOGO: &str = "menu-logo.png";
+/// The player's own drawing of the riders' silhouettes, likewise.
+pub const MENU_SILHOUETTES: &str = "menu-silhouettes.svg";
+/// The player's own drawing of the mountain behind the menus, likewise.
+pub const MENU_MOUNTAIN: &str = "menu-mountain.svg";
+
+/// The menu pictures pack is built.
+pub fn menu_pack_built(config: &crate::Config) -> bool {
+    config
+        .paths
+        .textures_packs()
+        .join(MENU_PACK)
+        .join(MANIFEST)
+        .is_file()
+}
+
+/// Build the menu pictures pack with the plugin's `tool` (a Python script)
+/// from the texture dump, and swap it in. Returns the tool's last line.
+pub fn run_menu_graphics(config: &crate::Config, tool: &Path) -> Result<String> {
+    if !tool.is_file() {
+        anyhow::bail!("the menu plugin's tool is missing: {}", tool.display());
+    }
+    let dump = config.paths.textures_dump();
+    if png_count(&dump) == 0 {
+        anyhow::bail!("no textures to redraw - read the disc's textures first (Textures tab)");
+    }
+    let work = config.paths.textures.join(".menu-work");
+    let _ = std::fs::remove_dir_all(&work);
+    let mut cmd = std::process::Command::new("python3");
+    cmd.arg(tool)
+        .arg("--dump")
+        .arg(&dump)
+        .arg("--out")
+        .arg(&work);
+    let logo = config.paths.textures.join(MENU_LOGO);
+    if logo.is_file() {
+        cmd.arg("--logo").arg(&logo);
+    }
+    let silhouettes = config.paths.textures.join(MENU_SILHOUETTES);
+    if silhouettes.is_file() {
+        cmd.arg("--silhouettes").arg(&silhouettes);
+    }
+    let mountain = config.paths.textures.join(MENU_MOUNTAIN);
+    if mountain.is_file() {
+        cmd.arg("--mountain").arg(&mountain);
+    }
+    crate::proc::prepare(&mut cmd);
+    let res = cmd.output().context("run python3 (is Python installed?)")?;
+    if !res.status.success() {
+        let _ = std::fs::remove_dir_all(&work);
+        let tail = stderr_tail(&String::from_utf8_lossy(&res.stderr));
+        anyhow::bail!(
+            "redrawing the menu pictures failed: {}",
+            if tail.is_empty() {
+                format!("exit code {:?}", res.status.code())
+            } else {
+                tail
+            }
+        );
+    }
+    let packs = config.paths.textures_packs();
+    std::fs::create_dir_all(&packs).with_context(|| format!("create {}", packs.display()))?;
+    swap_in(&work, &packs.join(MENU_PACK))?;
+    Ok(String::from_utf8_lossy(&res.stdout)
+        .lines()
+        .last()
+        .unwrap_or("menu pictures redrawn")
+        .to_string())
+}
+
+/// The menu pictures pack follows the menu switches: enabled when the menu
+/// plugin and its pictures part are on, and the merge folder rebuilt. Does
+/// nothing while the pack is not built.
+pub fn sync_menu_pack(config: &mut crate::Config) -> Result<()> {
+    if !menu_pack_built(config) {
+        return Ok(());
+    }
+    let menu = config.tricky.menu;
+    let want = menu.enabled && menu.graphics;
+    if config
+        .textures
+        .enabled
+        .get(MENU_PACK)
+        .copied()
+        .unwrap_or(false)
+        == want
+    {
+        return Ok(());
+    }
+    if want {
+        enable_and_merge(config, MENU_PACK)?;
+    } else {
+        config.textures.enabled.insert(MENU_PACK.to_string(), false);
+        merge(
+            &config.paths.textures_packs(),
+            &config.paths.textures_active(),
+            &config.textures.enabled,
+            &config.textures.priority,
+        )?;
+    }
+    Ok(())
+}
+
 /// Value for `SSX3_TEX_REPLACE`: the active merge folder when it holds at
 /// least one replacement, else `"0"` (explicitly off — the engine's default
 /// `textures/replace` folder must never apply behind the launcher's back).
@@ -893,9 +1016,50 @@ pub fn migrate_legacy(config: &mut crate::Config) -> Result<bool> {
     Ok(changed)
 }
 
+/// The two controller atlases the Xbox prompts replace.
+pub const XBOX_ATLASES: [&str; 2] = ["f897162c0f661c8b", "75df99fccd7d9d0b"];
+
+/// Switch off, once, a `texreplace-import` pack that holds nothing but the
+/// two controller atlases: it is a copy of the old Xbox prompts. Left on it
+/// keeps Xbox face buttons with PlayStation prompts chosen. Not deleted;
+/// a player who turns it back on keeps it on. Returns whether the config
+/// changed.
+pub fn retire_xbox_import(config: &mut crate::Config) -> bool {
+    const ID: &str = "texreplace-import";
+    if config.textures.xbox_import_retired {
+        return false;
+    }
+    let dir = config.paths.textures_packs().join(ID).join("textures");
+    let Ok(rd) = std::fs::read_dir(&dir) else {
+        return false;
+    };
+    let stems: Vec<String> = rd
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| is_png(p))
+        .filter_map(|p| {
+            p.file_stem()
+                .and_then(|s| s.to_str())
+                .map(str::to_ascii_lowercase)
+        })
+        .collect();
+    if stems.is_empty() || !stems.iter().all(|s| XBOX_ATLASES.contains(&s.as_str())) {
+        return false;
+    }
+    config.textures.xbox_import_retired = true;
+    config.textures.enabled.insert(ID.into(), false);
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn managed_packs_are_the_features_own() {
+        assert!(MANAGED_PACKS.contains(&"xbox-buttons"));
+        assert!(MANAGED_PACKS.contains(&MENU_PACK));
+    }
     use std::fs;
     use tempfile::TempDir;
 
@@ -1191,6 +1355,92 @@ kind = \"own-art\"
     }
 
     #[test]
+    fn merge_puts_the_launchers_own_packs_first() {
+        // An older copy of the Xbox atlases (the pre-pack import) must not
+        // shadow the pack the launcher keeps for the Button prompts setting.
+        let tmp = TempDir::new().unwrap();
+        let packs = tmp.path().join("packs");
+        pack(
+            packs.as_path(),
+            "texreplace-import",
+            VALID,
+            &[&format!("{HASH1}.png")],
+        );
+        pack(
+            packs.as_path(),
+            "xbox-buttons",
+            VALID,
+            &[&format!("{HASH1}.png")],
+        );
+        let tex = |id: &str| packs.join(id).join("textures").join(format!("{HASH1}.png"));
+        fs::write(tex("texreplace-import"), b"old").unwrap();
+        fs::write(tex("xbox-buttons"), b"new").unwrap();
+
+        let active = tmp.path().join("active");
+        let on = enabled(&["texreplace-import", "xbox-buttons"]);
+        merge(&packs, &active, &on, &[]).unwrap();
+        assert_eq!(
+            fs::read(active.join(format!("{HASH1}.png"))).unwrap(),
+            b"new".to_vec()
+        );
+        // also when the other pack was put first by hand
+        merge(&packs, &active, &on, &["texreplace-import".into()]).unwrap();
+        assert_eq!(
+            fs::read(active.join(format!("{HASH1}.png"))).unwrap(),
+            b"new".to_vec()
+        );
+    }
+
+    #[test]
+    fn an_import_of_only_the_xbox_atlases_is_switched_off_once() {
+        let tmp = TempDir::new().unwrap();
+        let mut cfg = Config::default();
+        cfg.paths.textures = tmp.path().join("textures");
+        let packs = cfg.paths.textures_packs();
+        pack(
+            packs.as_path(),
+            "texreplace-import",
+            VALID,
+            &[&format!("{HASH1}.png"), &format!("{HASH2}.png")],
+        );
+        cfg.textures
+            .enabled
+            .insert("texreplace-import".into(), true);
+
+        assert!(retire_xbox_import(&mut cfg));
+        assert_eq!(cfg.textures.enabled.get("texreplace-import"), Some(&false));
+        assert!(
+            packs.join("texreplace-import").is_dir(),
+            "switched off, not deleted"
+        );
+        // the player turns it back on: it stays on
+        cfg.textures
+            .enabled
+            .insert("texreplace-import".into(), true);
+        assert!(!retire_xbox_import(&mut cfg));
+        assert_eq!(cfg.textures.enabled.get("texreplace-import"), Some(&true));
+    }
+
+    #[test]
+    fn an_import_with_other_textures_stays_on() {
+        let tmp = TempDir::new().unwrap();
+        let mut cfg = Config::default();
+        cfg.paths.textures = tmp.path().join("textures");
+        let packs = cfg.paths.textures_packs();
+        pack(
+            packs.as_path(),
+            "texreplace-import",
+            VALID,
+            &[&format!("{HASH1}.png"), "0123456789abcdef.png"],
+        );
+        cfg.textures
+            .enabled
+            .insert("texreplace-import".into(), true);
+        assert!(!retire_xbox_import(&mut cfg));
+        assert_eq!(cfg.textures.enabled.get("texreplace-import"), Some(&true));
+    }
+
+    #[test]
     fn merge_skips_disabled_and_rebuilds_clean() {
         let tmp = TempDir::new().unwrap();
         let packs = tmp.path().join("packs");
@@ -1363,6 +1613,54 @@ kind = \"own-art\"
         // re-enabling does not duplicate the priority entry
         enable_and_merge(&mut cfg, "a").unwrap();
         assert_eq!(cfg.textures.priority, vec!["a".to_string()]);
+    }
+
+    #[test]
+    fn the_menu_pack_follows_the_menu_switches() {
+        let tmp = TempDir::new().unwrap();
+        let mut cfg = Config::default();
+        cfg.paths.textures = tmp.path().join("textures");
+        let file = cfg.paths.textures_active().join(format!("{HASH1}.png"));
+
+        // not built: nothing happens
+        cfg.tricky.menu.enabled = true;
+        sync_menu_pack(&mut cfg).unwrap();
+        assert!(cfg.textures.enabled.get(MENU_PACK).is_none());
+
+        pack(
+            &cfg.paths.textures_packs(),
+            MENU_PACK,
+            VALID,
+            &[&format!("{HASH1}.png")],
+        );
+        sync_menu_pack(&mut cfg).unwrap();
+        assert_eq!(cfg.textures.enabled.get(MENU_PACK), Some(&true));
+        assert!(file.is_file());
+
+        // its own part off, then the whole menu plugin off
+        cfg.tricky.menu.graphics = false;
+        sync_menu_pack(&mut cfg).unwrap();
+        assert_eq!(cfg.textures.enabled.get(MENU_PACK), Some(&false));
+        assert!(!file.is_file());
+        cfg.tricky.menu.graphics = true;
+        sync_menu_pack(&mut cfg).unwrap();
+        assert!(file.is_file());
+        cfg.tricky.menu.enabled = false;
+        sync_menu_pack(&mut cfg).unwrap();
+        assert!(!file.is_file());
+    }
+
+    #[test]
+    fn menu_pictures_fail_readable_without_a_dump() {
+        let tmp = TempDir::new().unwrap();
+        let mut cfg = Config::default();
+        cfg.paths.textures = tmp.path().join("textures");
+        let tool = tmp.path().join("graphics.py");
+        let e = run_menu_graphics(&cfg, &tool).unwrap_err().to_string();
+        assert!(e.contains("tool is missing"), "{e}");
+        fs::write(&tool, "").unwrap();
+        let e = run_menu_graphics(&cfg, &tool).unwrap_err().to_string();
+        assert!(e.contains("read the disc's textures first"), "{e}");
     }
 
     #[test]

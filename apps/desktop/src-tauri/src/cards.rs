@@ -42,6 +42,9 @@ pub struct CardProfile {
     saves: Vec<CardSaveDto>,
     /// Total bytes of save data on the card.
     data_bytes: u64,
+    /// Best times and high scores of plugin courses played on this card
+    /// (kept in a file beside it by the `tricky-records` engine plugin).
+    records: Vec<s2x3_core::records::CourseRecord>,
 }
 
 fn cards_dir(config: &Config) -> PathBuf {
@@ -110,6 +113,7 @@ fn profile_from(path: &Path, active: &Path) -> CardProfile {
         exists,
         saves,
         data_bytes,
+        records: s2x3_core::records::read(path),
     }
 }
 
@@ -152,6 +156,7 @@ fn list_profiles(config: &Config) -> Vec<CardProfile> {
             exists: false,
             saves: vec![],
             data_bytes: 0,
+            records: s2x3_core::records::read(&active),
         });
     }
     out
@@ -249,6 +254,9 @@ pub fn card_restore(name: String, file: String) -> Result<Vec<CardProfile>, Stri
         std::fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
     }
     std::fs::copy(&src, &dst).map_err(|e| format!("restore {}: {e}", dst.display()))?;
+    // The course records the backup was taken with come back with it; a
+    // backup from before there were any leaves the present ones.
+    carry_records(&src, &dst, false)?;
     Ok(list_profiles(&config))
 }
 
@@ -285,6 +293,21 @@ fn resolve_card(config: &Config, name: &str) -> Result<PathBuf, String> {
     Err(format!("card not found: {name}"))
 }
 
+/// A card's course records follow it to its new name (moved or copied).
+fn carry_records(src: &Path, dst: &Path, moved: bool) -> Result<(), String> {
+    let from = s2x3_core::records::records_path(src);
+    if !from.exists() {
+        return Ok(());
+    }
+    let to = s2x3_core::records::records_path(dst);
+    let done = if moved {
+        std::fs::rename(&from, &to)
+    } else {
+        std::fs::copy(&from, &to).map(|_| ())
+    };
+    done.map_err(|e| format!("course records {}: {e}", from.display()))
+}
+
 #[tauri::command(async)]
 pub fn card_new(name: String) -> Result<Vec<CardProfile>, String> {
     let config = load_config()?;
@@ -312,6 +335,7 @@ pub fn card_duplicate(name: String) -> Result<Vec<CardProfile>, String> {
         std::fs::create_dir_all(dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
     }
     std::fs::copy(&src, &dst).map_err(|e| format!("copy: {e}"))?;
+    carry_records(&src, &dst, false)?;
     Ok(list_profiles(&config))
 }
 
@@ -328,6 +352,7 @@ pub fn card_rename(name: String, new_name: String) -> Result<Vec<CardProfile>, S
         std::fs::create_dir_all(dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
     }
     std::fs::rename(&src, &dst).map_err(|e| format!("rename: {e}"))?;
+    carry_records(&src, &dst, true)?;
     // The classic card is implicitly active while memcard is unset: keep it
     // the active one after the rename.
     let is_default_active = config.paths.memcard.as_os_str().is_empty()
@@ -347,6 +372,8 @@ pub fn card_delete(name: String) -> Result<Vec<CardProfile>, String> {
     // the automatic backups.
     let _ = s2x3_engines::backup_memcard(&config.paths.saves, &path);
     std::fs::remove_file(&path).map_err(|e| format!("delete: {e}"))?;
+    // Its course records go with it: the backup above took them along.
+    let _ = std::fs::remove_file(s2x3_core::records::records_path(&path));
     // Deleting the active card falls back to the classic default.
     if config.paths.memcard == path {
         config = set_memcard(PathBuf::new())?;
@@ -416,6 +443,12 @@ pub async fn card_export(name: String, dest: Option<String>) -> Result<CardShare
             .to_path_buf(),
     };
     std::fs::write(&target, &packed).map_err(|e| format!("write {}: {e}", target.display()))?;
+    // The card's course records as a second file beside the export.
+    let records = s2x3_core::records::records_path(&path);
+    if records.exists() {
+        let beside = shared_records(&target);
+        std::fs::copy(&records, &beside).map_err(|e| format!("write {}: {e}", beside.display()))?;
+    }
     Ok(CardShare {
         file: target.display().to_string(),
         hash,
@@ -470,7 +503,21 @@ pub async fn card_import_file(
         std::fs::create_dir_all(dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
     }
     std::fs::write(&target, &data).map_err(|e| format!("write {}: {e}", target.display()))?;
+    // Course records exported beside the card come in with it.
+    let beside = shared_records(&path);
+    if beside.exists() {
+        let to = s2x3_core::records::records_path(&target);
+        std::fs::copy(&beside, &to).map_err(|e| format!("write {}: {e}", to.display()))?;
+    }
     Ok(list_profiles(&config))
+}
+
+/// Where an exported card's course records lie: beside it, under its name
+/// without `.ps2.gz`.
+fn shared_records(file: &Path) -> PathBuf {
+    let name = file.file_name().and_then(|n| n.to_str()).unwrap_or("card");
+    let base = name.trim_end_matches(".gz").trim_end_matches(".ps2");
+    file.with_file_name(format!("{base}.tricky-records.tsv"))
 }
 
 /// The SHA-256 fingerprint (16 hex chars) of a card image, shown after an

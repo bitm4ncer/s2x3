@@ -6,6 +6,7 @@ use s2x3_engines::by_id;
 use serde::Serialize;
 use tauri::Manager;
 
+mod boards;
 mod cards;
 mod game;
 mod joblog;
@@ -31,6 +32,13 @@ struct FieldDto {
     min: Option<f64>,
     max: Option<f64>,
     default: String,
+    section: String,
+    requires: String,
+    experimental: bool,
+    /// Shown in Minimal mode.
+    basic: bool,
+    /// "engine" (the engine's settings file) or "launcher" (s2X3's config).
+    scope: String,
 }
 
 #[derive(Serialize)]
@@ -38,6 +46,9 @@ struct PresetDto {
     id: String,
     label: String,
     help: String,
+    /// What the preset sets (`""` = engine default), so the UI can mark the
+    /// preset the current settings match.
+    values: BTreeMap<String, String>,
 }
 
 #[derive(Serialize)]
@@ -84,6 +95,8 @@ struct StateDto {
     variants: Vec<PresetDto>,
     values: BTreeMap<String, String>,
     buttons: String,
+    /// "minimal" or "advanced".
+    ui_mode: String,
     texreplace: String,
     texreplace_present: bool,
     log_path: String,
@@ -101,6 +114,23 @@ pub(crate) fn load() -> anyhow::Result<(Config, Box<dyn EngineAdapter>)> {
             let _ = s2x3_core::textures::migrate_legacy(c);
             Ok(c.clone())
         })?;
+    }
+    // An old import of only the Xbox atlases covered the launcher's own
+    // Xbox pack (and kept Xbox buttons with PlayStation prompts): off, once.
+    if !config.textures.xbox_import_retired {
+        let mut probe = config.clone();
+        if s2x3_core::textures::retire_xbox_import(&mut probe) {
+            config = Config::update(|c| {
+                s2x3_core::textures::retire_xbox_import(c);
+                let _ = s2x3_core::textures::merge(
+                    &c.paths.textures_packs(),
+                    &c.paths.textures_active(),
+                    &c.textures.enabled,
+                    &c.textures.priority,
+                );
+                Ok(c.clone())
+            })?;
+        }
     }
     let engine = by_id(&config)?;
     Ok((config, engine))
@@ -176,6 +206,11 @@ fn fields(engine: &dyn EngineAdapter) -> Vec<FieldDto> {
                 min,
                 max,
                 default: f.default.to_string(),
+                section: f.section.to_string(),
+                requires: f.requires.to_string(),
+                experimental: f.experimental,
+                basic: f.basic,
+                scope: "engine".into(),
             }
         })
         .collect()
@@ -188,6 +223,11 @@ fn preset_dtos(presets: &[s2x3_core::Preset]) -> Vec<PresetDto> {
             id: p.id.into(),
             label: p.label.into(),
             help: p.help.into(),
+            values: p
+                .values
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
         })
         .collect()
 }
@@ -208,11 +248,15 @@ fn state_dto(config: &Config, engine: &dyn EngineAdapter) -> StateDto {
         disc: status(&d.disc),
         notes: d.notes,
         capabilities: caps(&engine.capabilities()),
-        schema: fields(engine),
+        schema: fields(engine)
+            .into_iter()
+            .chain(launcher_fields(config))
+            .collect(),
         presets: preset_dtos(engine.presets()),
         variants: preset_dtos(engine.launch_variants()),
         values: engine.read_settings().unwrap_or_default(),
         buttons: config.ui.buttons.clone(),
+        ui_mode: config.ui.mode.clone(),
         texreplace: config.paths.texreplace.display().to_string(),
         texreplace_present: config.paths.texreplace.is_dir(),
         log_path: log_path.display().to_string(),
@@ -334,6 +378,41 @@ fn set_buttons(value: String) -> Result<StateDto, String> {
         Ok(())
     })
     .map_err(err)?;
+    fresh_state()
+}
+
+/// The launcher's own settings, in the same shape as the engine's so the UI
+/// renders them alike (saved through their own commands, not the engine's
+/// settings file).
+fn launcher_fields(_config: &Config) -> Vec<FieldDto> {
+    vec![FieldDto {
+        key: "ui.buttons".into(),
+        label: "Button prompts".into(),
+        help: "Which buttons the game and launcher show; Xbox ones come from the texture dump."
+            .into(),
+        kind: "choice".into(),
+        group: "controls".into(),
+        choices: vec!["xbox".into(), "ps2".into()],
+        choice_labels: vec!["Xbox".into(), "PlayStation".into()],
+        min: None,
+        max: None,
+        default: "xbox".into(),
+        section: String::new(),
+        requires: String::new(),
+        experimental: false,
+        basic: true,
+        scope: "launcher".into(),
+    }]
+}
+
+fn apply_ui_mode(config: &mut Config, mode: &str) -> anyhow::Result<()> {
+    config.ui.set_mode(mode)
+}
+
+/// Minimal or Advanced: how much the launcher shows.
+#[tauri::command(async)]
+fn set_ui_mode(mode: String) -> Result<StateDto, String> {
+    Config::update(|config| apply_ui_mode(config, &mode)).map_err(err)?;
     fresh_state()
 }
 
@@ -703,6 +782,7 @@ pub fn run() {
             pick_folder,
             pick_iso_path,
             set_buttons,
+            set_ui_mode,
             set_launch_options,
             open_url,
             open_saves_folder,
@@ -749,11 +829,35 @@ pub fn run() {
             textures::textures_extract,
             textures::textures_upscale,
             textures::textures_open_folder,
+            boards::boards_state,
+            boards::boards_create,
+            boards::boards_save,
+            boards::boards_load,
+            boards::boards_put_asset,
+            boards::boards_asset,
+            boards::boards_delete,
+            boards::boards_restore,
+            boards::boards_duplicate,
+            boards::boards_apply,
+            boards::boards_build,
+            boards::boards_set_enabled,
+            boards::boards_stock,
+            boards::boards_stock_list,
+            boards::boards_models,
+            boards::boards_preview,
             tricky::tricky_state,
             tricky::tricky_install,
             tricky::tricky_prepare,
+            tricky::tricky_music_prepare,
             tricky::tricky_build,
             tricky::tricky_set_enabled,
+            tricky::tricky_set_music,
+            tricky::tricky_set_music_on,
+            tricky::tricky_set_hud,
+            tricky::tricky_hud_prepare,
+            tricky::tricky_set_menu,
+            tricky::tricky_menu_prepare,
+            tricky::tricky_menu_graphics,
             tricky::tricky_set_iso,
             tricky::tricky_choose_iso
         ])
@@ -772,6 +876,45 @@ pub fn run() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn presets_carry_their_values() {
+        let presets = [s2x3_core::Preset {
+            id: "fast",
+            label: "Fast",
+            help: "Quick.",
+            values: &[("SSX3_AA", "off"), ("SSX3_AO", "off")],
+        }];
+        let dto = preset_dtos(&presets);
+        assert_eq!(
+            dto[0].values.get("SSX3_AA").map(String::as_str),
+            Some("off")
+        );
+        assert_eq!(dto[0].values.len(), 2);
+    }
+
+    #[test]
+    fn launcher_fields_hold_button_prompts() {
+        let f = launcher_fields(&Config::default());
+        assert_eq!(f.len(), 1);
+        assert_eq!(f[0].key, "ui.buttons");
+        assert_eq!(f[0].scope, "launcher");
+        assert_eq!(f[0].group, "controls");
+        assert_eq!(f[0].choices, ["xbox", "ps2"]);
+        assert!(f[0].basic);
+    }
+
+    #[test]
+    fn set_ui_mode_round_trips() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("config.toml");
+        let mut c = Config::default();
+        apply_ui_mode(&mut c, "advanced").unwrap();
+        c.save_to(&path).unwrap();
+        assert_eq!(Config::load_from(&path).unwrap().ui.mode, "advanced");
+        assert!(apply_ui_mode(&mut c, "x").is_err());
+        assert_eq!(c.ui.mode, "advanced");
+    }
 
     #[test]
     fn env_lines_parse_and_reject_typos() {
