@@ -109,3 +109,29 @@ der Ladezeit der Karte ab und meldet, wenn es den Screen nicht erreicht.
 Im Launcher den Schalter „Tricky courses" ausschalten, wenn Karriere gespielt
 wird (`SSX3_PLUGINS=0`): dann läuft kein Plugin-Code und das Menü ist das des
 Spiels.
+
+## 2026-12-14: follow-up, a regression from the fix in PR #209
+
+Symptoms (career, Transport, with the courses plugin loaded): on Select Peak
+Goal a second "Race" lies over "Freestyle"; on the event lists a column of
+"Backcountry" rows lies over the game's events.
+
+Cause: the fix in #209 made `sync_panels` return early on the career's
+screen (after taking the plugin peak rows off the list). The code after that
+return is what hides the plugin peaks' goal and event panels, so the screen's
+data showed them with their template texts.
+
+Evidence: the same scripted run (Transport, Peak 1, Freestyle) without
+plugins, with the courses plugin and with only the HUD plugin: only the run
+with the courses plugin shows it. HUD and font changes are not involved.
+
+Fix: `hide_peak_rows` also hides `PlugGoals<p>` and `Plug<p>{Race,Free}Locs`.
+Local commit `dc82a9a4` on `s2x3/local-play` in the engine checkout; pushed
+on 2026-12-14 as second commit `2bce2a02` of PR #209 (not merged). `[local]`
+
+Checked: with the fix, goal screen and freestyle event list of Peak 1 are
+the same with and without the courses plugin (headless); on Peak 2, where the
+report came from (travel there, pause, Transport, Peak 2, Freestyle), goal
+screen and freestyle list are clean with the courses plugin; the 16 unit
+tests of `pluginmenu` and `lui_patch` pass. Not checked: the race and
+freeride lists, Peak 3, the full menu test script.
