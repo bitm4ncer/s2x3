@@ -61,14 +61,16 @@ you can have both.
 | Session | No | Stop, play time, crash notice, diagnostics |
 | Systems | Windows, Linux, macOS | Linux, Windows |
 
-![s2X3 launcher](docs/assets/launcher.png)
+![s2X3 launcher: the board editor](docs/assets/launcher.png)
 
 | | |
 | --- | --- |
-| ![Graphics settings with presets](docs/assets/launcher-graphics.png) | ![Controls and button prompts](docs/assets/launcher-controls.png) |
-| Graphics: presets, a reset per option | Controls: button prompts, trick spin on a stick |
-| ![Texture packs and HD upscale](docs/assets/launcher-textures.png) | ![SSX Tricky courses](docs/assets/launcher-tricky.png) |
-| Textures: disc dump, packs, HD upscale (work in progress) | SSX Tricky courses from your own disc |
+| ![Setup: discs, paths and engine updates](docs/assets/launcher-setup.png) | ![Graphics settings with presets](docs/assets/launcher-graphics.png) |
+| Setup: discs, engine build and what's new upstream | Settings: presets, a reset per option |
+| ![Fresh menu colours and pictures](docs/assets/launcher-menu.png) | ![Texture packs and HD upscale](docs/assets/launcher-textures.png) |
+| Menu: SSX 3's menus in fresher colours | Textures: disc dump, packs, HD upscale (work in progress) |
+| ![SSX Tricky courses, music and HUD](docs/assets/launcher-tricky.png) | ![Memory cards and course records](docs/assets/launcher-saves.png) |
+| Tricky: courses, music and HUD from your own discs | Saves: memory cards and every course's records |
 
 The screenshots show the launcher with sample data.
 
