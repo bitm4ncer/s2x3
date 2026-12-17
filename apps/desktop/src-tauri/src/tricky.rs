@@ -40,6 +40,8 @@ pub struct TrickyDto {
     pub events: usize,
     /// The `tricky-music` plugin is in the engine's plugin folder.
     pub music_installed: bool,
+    /// Why the launcher could not install it; empty when it could.
+    pub music_note: String,
     /// Its songs have been made from the discs.
     pub music_prepared: bool,
     /// Where Tricky's songs play: `courses`, `mix` or `all`.
@@ -206,6 +208,10 @@ pub fn state(config: &Config) -> TrickyState {
             prepared,
             custom_built: custom_binary(config).exists(),
             music_installed: plugin_installed(config, s2x3_engines::MUSIC_PLUGIN),
+            music_note: crate::plugins::engine_note(
+                &config.engine.root,
+                s2x3_engines::MUSIC_PLUGIN,
+            ),
             music_prepared: plugin_prepared(s2x3_engines::MUSIC_PLUGIN),
             music: config.tricky.music.id().to_string(),
             music_on: config.tricky.music_on,

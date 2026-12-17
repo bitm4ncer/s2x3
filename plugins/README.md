@@ -27,8 +27,16 @@ of git on purpose; see `fresh-menu/README.md`.
 
 ## Use
 
-They are not engine code and are not built by this workspace. Link each folder
-into `plugins/` of your ssx3-decomp checkout, under its own name, then:
+The launcher carries these plugins in its binary and puts them into
+`<engine>/plugins/<id>` on start and after every engine build. A copy it made
+holds a `.s2x3-bundle` mark and is replaced when the launcher's files differ;
+a folder or link it did not make is left alone. A plugin that needs an engine
+feature the checkout lacks (today `tricky-music`, which needs plugin sound) is
+not installed, so the custom front end still builds.
+
+They are not engine code and are not built by this workspace. To work on one,
+link its folder into `plugins/` of your ssx3-decomp checkout under its own
+name (the launcher then keeps out of it), then:
 
 ```sh
 ln -s "$PWD/plugins/fresh-menu" ~/Projects/ssx3/ssx3-decomp/plugins/fresh-menu

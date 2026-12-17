@@ -269,6 +269,7 @@ const mockTricky = {
     prepared: true,
     custom_built: true,
     music_installed: true,
+    music_note: "",
     music_prepared: true,
     music_on: true,
     hud_installed: true,
@@ -1201,6 +1202,11 @@ function trickyProgress(p) {
 
 /* Where the music plugin plays Tricky's songs. Every mode's text is on the
    card all the time: the choice should be readable before it is made. */
+// The launcher installs its plugins into the engine on start and after each
+// engine build; a plugin folder it did not make is left alone.
+const PLUGIN_MISSING =
+  "The plugin is not in the engine's plugin folder. s2X3 puts it there on start and after every engine build. A folder of the same name that s2X3 did not make is left alone.";
+
 const TRICKY_MUSIC_MODES = [
   ["courses", "Courses", "Tricky's songs on the Tricky courses. SSX 3 keeps its own music."],
   ["mix", "Mixed", "On every event, Tricky's songs take turns with SSX 3's playlist."],
@@ -1384,7 +1390,7 @@ async function renderTricky(el) {
           <small>SSX Tricky's soundtrack</small>
         </div>
       </div>
-      <p class="tricky-note">The music plugin is not in the engine's plugin folder. It is not published yet.</p>`;
+      <p class="tricky-note">${t.music_note ? `Not installed: the plugin ${escapeHtml(t.music_note)}.` : PLUGIN_MISSING}</p>`;
   }
   if (!menuView) pane.append(music);
 
@@ -1448,7 +1454,7 @@ async function renderTricky(el) {
       <div class="tricky-head">
         <div class="tricky-title"><b>Menu</b><small>SSX 3's menus in fresher colours</small></div>
       </div>
-      <p class="tricky-note">The menu plugin is not in the engine's plugin folder. It is not published yet.</p>`;
+      <p class="tricky-note">${PLUGIN_MISSING}</p>`;
     pane.append(none);
   }
   if (t.menu_installed && menuView) {

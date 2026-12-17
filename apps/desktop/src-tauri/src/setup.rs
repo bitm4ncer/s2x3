@@ -221,10 +221,16 @@ fn spawn_build(config: &Config, command: &str) -> Result<u32, String> {
         state.ok.clone(),
         state.cancelled.clone(),
     );
+    let engine_root = root.clone();
     std::thread::spawn(move || {
         let good = child.wait().map(|s| s.success()).unwrap_or(false);
         s2x3_core::proc::unregister(JOB, pid);
         cancelled.store(s2x3_core::proc::take_cancelled(JOB), Ordering::SeqCst);
+        // A new or updated checkout gets the launcher's plugins (and loses
+        // one whose engine feature is gone).
+        if good {
+            crate::plugins::ensure_in_background(engine_root);
+        }
         ok.store(good, Ordering::SeqCst);
         done.store(true, Ordering::SeqCst);
     });

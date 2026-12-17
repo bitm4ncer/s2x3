@@ -10,6 +10,7 @@ mod boards;
 mod cards;
 mod game;
 mod joblog;
+mod plugins;
 mod setup;
 mod texreplace;
 mod textures;
@@ -770,6 +771,10 @@ pub fn run() {
             if let Some(win) = app.get_webview_window("main") {
                 let _ = win.set_icon(tauri::include_image!("icons/icon.png"));
             }
+            // The plugins this launcher was built with, into the engine.
+            if let Ok((config, _)) = load() {
+                plugins::ensure_in_background(config.engine.root);
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -803,6 +808,7 @@ pub fn run() {
             setup::check_engine_update,
             setup::check_launcher_update,
             setup::build_status,
+            plugins::plugins_install,
             cards::save_profiles,
             cards::card_new,
             cards::card_duplicate,
