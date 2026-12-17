@@ -221,6 +221,7 @@ crates/s2x3-core/      models, config, texture packs, EngineAdapter
 crates/s2x3-engines/   one module per engine (ps2.rs today)
 crates/s2x3-cli/       the s2x3 command line
 apps/desktop/          Tauri app: src/ (UI), src-tauri/ (commands)
+plugins/               engine plugins the launcher's features use (MIT)
 site/                  the website (GitHub Pages)
 docs/                  architecture, troubleshooting, upstream engine notes
 ```
@@ -290,7 +291,8 @@ source. See [THIRD_PARTY.md](THIRD_PARTY.md) for all notices.
 
 ## License
 
-[GPL-3.0-or-later](LICENSE). The engine is MIT licensed by its authors. Keep
+[GPL-3.0-or-later](LICENSE); the engine plugins in `plugins/` are
+[MIT](plugins/LICENSE). The engine is MIT licensed by its authors. Keep
 the engine notices when you redistribute it.
 
 ## Credits

@@ -1,0 +1,15 @@
+# SSX Tricky's course music in SSX 3. Data from the user's own discs
+# (prepare/prepare.py); the code picks a course's songs (src/lib.rs).
+[plugin]
+id = "tricky-music"
+api = "0.1"
+name = "SSX Tricky music"
+
+[inputs]
+disc = { serials = ["SLUS-20326"] }
+
+[prepare]
+command = ["python3", "prepare/prepare.py"]
+
+[code]
+package = "ssx3-plugin-tricky-music"

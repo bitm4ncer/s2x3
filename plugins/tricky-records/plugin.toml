@@ -1,0 +1,9 @@
+# Best times and high scores for plugin courses (the engine keeps their
+# results off the memory card). Code only: nothing to import.
+[plugin]
+id = "tricky-records"
+api = "0.1"
+name = "Tricky records"
+
+[code]
+package = "ssx3-plugin-tricky-records"

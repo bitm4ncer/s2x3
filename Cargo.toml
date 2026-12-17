@@ -1,7 +1,7 @@
 [workspace]
 resolver = "2"
 members = ["crates/s2x3-core", "crates/s2x3-engines", "crates/s2x3-cli"]
-exclude = ["apps/desktop/src-tauri"]
+exclude = ["apps/desktop/src-tauri", "plugins"]
 
 [workspace.package]
 version = "0.1.0"

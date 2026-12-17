@@ -10,7 +10,7 @@ A plugin has no way to play a sound the game has no bank for. The plugin
 API offers hooks, event listeners, file overlays and read replacement, but
 nothing that reaches the audio output.
 
-The case that needs it: `tricky-music` (local repo `tricky-pack`) rebuilds
+The case that needs it: `tricky-music` (`plugins/tricky-music` in s2X3) rebuilds
 what SSX Tricky plays while the rider is Tricky: the three samples of
 `tricky.bnk` and the beat loop from the song's loop bank. SSX 3 has neither
 bank. Appending the patches to one of SSX 3's banks would mean replacing a

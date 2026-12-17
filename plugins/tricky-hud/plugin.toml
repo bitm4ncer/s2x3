@@ -1,0 +1,16 @@
+# SSX Tricky's HUD in SSX 3: so far the boost bar with the TRICKY letters in
+# place of SSX 3's spring meter. Pictures from the user's own discs
+# (prepare/prepare.py); the code draws them (src/lib.rs).
+[plugin]
+id = "tricky-hud"
+api = "0.1"
+name = "SSX Tricky HUD"
+
+[inputs]
+disc = { serials = ["SLUS-20326"] }
+
+[prepare]
+command = ["python3", "prepare/prepare.py"]
+
+[code]
+package = "ssx3-plugin-tricky-hud"

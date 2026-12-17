@@ -15,8 +15,11 @@ game distribution.
    VRAM dumps, extracted assets, or built WASM packages. They contain the
    game.
 2. **No engine code in this repo.** The engines are external checkouts.
-   Never vendor, copy or patch their sources here.
-3. **Licenses.** S2X3 is GPL-3.0-or-later. The PS2 engine is MIT; keep its
+   Never vendor, copy or patch their sources here. Our own engine plugins
+   are the exception: they live in `plugins/`, use only the engine's plugin
+   API and are linked into the engine checkout's `plugins/` folder. A plugin
+   that needs an unmerged engine change is gated like the launcher (see B.5).
+3. **Licenses.** S2X3 is GPL-3.0-or-later; `plugins/` is MIT. The PS2 engine is MIT; keep its
    notices. The Xbox recomp is GPL-2.0-or-later. Do not add assets with
    unclear licenses; bundled fonts must be OFL.
 4. **Trademarks.** "SSX" is an EA trademark. Use it descriptively
@@ -29,7 +32,9 @@ Engine issues and launcher issues must never be mixed in one change.
 
 ### A. S2X3 (this repo)
 
-UI, installer, adapters, settings, logs, packaging, docs. Bugs that are
+UI, installer, adapters, settings, logs, packaging, docs, and our engine
+plugins in `plugins/`. A file format shared by launcher and plugin (records,
+board designs) changes in one commit on both sides. Bugs that are
 caused by the launcher (wrong paths, wrong env, bad defaults, UI) are fixed
 here.
 
@@ -73,6 +78,7 @@ crates/s2x3-core/      models, config, EngineAdapter
 crates/s2x3-engines/   one module per engine (ps2.rs today)
 crates/s2x3-cli/       `s2x3` command line (the reference client)
 apps/desktop/            Tauri app: src/ (UI), src-tauri/ (commands)
+plugins/                 our engine plugins (MIT), linked into the engine
 docs/architecture.md     how the pieces fit
 docs/upstream/           per-bug engine notes
 ROADMAP.md               phases and acceptance criteria

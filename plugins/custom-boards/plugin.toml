@@ -1,0 +1,14 @@
+# Boards designed in the s2X3 launcher's board editor: new boards in SSX 3's
+# Equip Gear, owned and equippable. Made from the user's own SSX 3 disc and
+# the launcher's designs (prepare/prepare.py); the code keeps them owned and
+# the memory card loadable without this plugin.
+[plugin]
+id = "custom-boards"
+api = "0.1"
+name = "Custom boards"
+
+[prepare]
+command = ["python3", "prepare/prepare.py"]
+
+[code]
+package = "ssx3-plugin-custom-boards"

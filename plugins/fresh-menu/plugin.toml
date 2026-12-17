@@ -1,0 +1,14 @@
+# SSX 3's menus with fresher colours: the same hues, more saturated and a
+# little brighter, and a clear orange for the selected row. Made from the
+# user's own SSX 3 disc (prepare/prepare.py); the code colours the pause menu's rows,
+# which the game colours in its program.
+[plugin]
+id = "fresh-menu"
+api = "0.1"
+name = "Fresh menu colours"
+
+[prepare]
+command = ["python3", "prepare/prepare.py"]
+
+[code]
+package = "ssx3-plugin-fresh-menu"

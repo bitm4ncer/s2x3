@@ -90,7 +90,7 @@ Each item is its own project with its own risks:
   background, a stock board to start from) in five shapes (standard,
   skateboard, surfboard, cardboard, snowskate) with a binding colour and a 3D
   view, and puts the boards into the game through the `custom-boards` plugin
-  (`s2x3-pack`): new boards in Equip Gear for the chosen riders, owned and
+  (`plugins/`): new boards in Equip Gear for the chosen riders, owned and
   equippable, kept on the memory card. Follow-ups: higher-resolution boards
   through a texture pack (the game draws board textures at 128 × 128).
 - **Launcher layout**: done `[local]`. Five main tabs (Setup, Settings,
@@ -126,7 +126,7 @@ each part on and off.
 | T5 | **Course records** | Works `[local]` (`tricky-records`): SSX 3 and Tricky courses, with rider and medal; "records" section beside the save cards |
 | T6 | **Loading screen and course intro** | Course figures on the loading screen: done `[local]`. Course intro: postponed |
 
-`[local]`: built and tested on this machine, in the local `tricky-pack` plugins
+`[local]`: built and tested on this machine, in `plugins/`
 or a local engine branch; not published or merged.
 
 Each step is a separate switch in the Tricky tab, so a user can have the
@@ -134,7 +134,7 @@ courses without the music, or the music on SSX 3's own peaks. Next: T3.
 
 ### T2 - Music
 
-Works `[local]`: the `tricky-music` plugin in the local `tricky-pack`.
+Works `[local]`: the `tricky-music` plugin (`plugins/`).
 
 - Importer: reads both discs and adds Tricky's 19 course songs to SSX 3's
   second music archive and song list, with a table of which song belongs to
@@ -163,7 +163,7 @@ Works `[local]`: the `tricky-music` plugin in the local `tricky-pack`.
 
 ### T4 - HUD
 
-Works `[local]`: the `tricky-hud` plugin in the local `tricky-pack`.
+Works `[local]`: the `tricky-hud` plugin (`plugins/`).
 
 - Meter: Tricky's pole of discs, the ball and the TRICKY letters in place of
   SSX 3's spring meter. SSX 3's nine Uber steps are shown with Tricky's six
@@ -185,7 +185,7 @@ Works `[local]`: the `tricky-hud` plugin in the local `tricky-pack`.
 - The engine keeps the results of plugin events off the memory card (they
   would land in the template event's record table), so nothing remembers a
   run on a Tricky course.
-- A code-only engine plugin (`tricky-records`, in the local `tricky-pack`)
+- A code-only engine plugin (`tricky-records`, in `plugins/`)
   reads time, score and place when a player finishes a plugin event and
   writes them to a file beside the memory card in use. The card itself is
   not touched.

@@ -1,0 +1,19 @@
+[package]
+name = "ssx3-plugin-tricky-music"
+description = "SSX Tricky's course music in SSX 3, as a plugin of ssx3-decomp."
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+# Not a workspace member of anything: `ssx3 plugins build` of ssx3-decomp
+# compiles it into one front end. Put (or link) this folder at
+# `plugins/tricky-music` inside the ssx3-decomp checkout, so that the paths
+# below resolve.
+[workspace]
+
+[dependencies]
+ssx3-game = { path = "../../crates/ssx3-game", default-features = false, features = ["packages"] }
+ssx3-plugin = { path = "../../crates/ssx3-plugin" }
+# For the extra voices the Tricky samples play on (see build.rs).
+ssx3-iop = { path = "../../crates/ssx3-iop" }

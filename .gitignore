@@ -21,3 +21,10 @@ qa.js
 package.json
 package-lock.json
 .superpowers/
+
+# engine plugins: build output, and the SSX 3 logo (EA artwork, not ours)
+plugins/*/target/
+plugins/*/Cargo.lock
+__pycache__/
+*.pyc
+plugins/fresh-menu/assets/logo.png
